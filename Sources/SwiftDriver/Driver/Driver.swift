@@ -433,11 +433,20 @@ public struct Driver {
   /// Path to the serialized diagnostics file.
   let serializedDiagnosticsFilePath: VirtualPath.Handle?
 
+  /// Path to the SARIF diagnostics file.
+  let sarifDiagnosticsFilePath: VirtualPath.Handle?
+
   /// Path to the serialized diagnostics file of the emit-module task.
   let emitModuleSerializedDiagnosticsFilePath: VirtualPath.Handle?
 
+  /// Path to the SARIF diagnostics file of the emit-module task.
+  let emitModuleSarifDiagnosticsFilePath: VirtualPath.Handle?
+
   /// Path to the serialized diagnostics file of the dependency scanning task.
   let dependencyScanSerializedDiagnosticsPath: VirtualPath.Handle?
+
+  /// Path to the SARIF diagnostics file of the dependency scanning task.
+  let dependencyScanSarifDiagnosticsPath: VirtualPath.Handle?
 
   /// Path to the discovered dependencies file of the emit-module task.
   let emitModuleDependenciesFilePath: VirtualPath.Handle?
@@ -1398,6 +1407,14 @@ public struct Driver {
         emitModuleSeparately: emitModuleSeparately,
         outputFileMap: self.outputFileMap,
         moduleName: moduleOutputInfo.name)
+    self.sarifDiagnosticsFilePath = try Self.computeSupplementaryOutputPath(
+        &parsedOptions, type: .sarifDiagnostics, isOutputOptions: [.serializeDiagnosticsSarif],
+        outputPath: .serializeDiagnosticsSarifPath,
+        compilerOutputType: compilerOutputType,
+        compilerMode: compilerMode,
+        emitModuleSeparately: emitModuleSeparately,
+        outputFileMap: self.outputFileMap,
+        moduleName: moduleOutputInfo.name)
     self.emitModuleSerializedDiagnosticsFilePath = try Self.computeSupplementaryOutputPath(
         &parsedOptions, type: .emitModuleDiagnostics, isOutputOptions: [.serializeDiagnostics],
         outputPath: .emitModuleSerializeDiagnosticsPath,
@@ -1406,9 +1423,25 @@ public struct Driver {
         emitModuleSeparately: emitModuleSeparately,
         outputFileMap: self.outputFileMap,
         moduleName: moduleOutputInfo.name)
+    self.emitModuleSarifDiagnosticsFilePath = try Self.computeSupplementaryOutputPath(
+        &parsedOptions, type: .emitModuleSarifDiagnostics, isOutputOptions: [.serializeDiagnosticsSarif],
+        outputPath: .emitModuleSerializeDiagnosticsSarifPath,
+        compilerOutputType: compilerOutputType,
+        compilerMode: compilerMode,
+        emitModuleSeparately: emitModuleSeparately,
+        outputFileMap: self.outputFileMap,
+        moduleName: moduleOutputInfo.name)
     self.dependencyScanSerializedDiagnosticsPath = try Self.computeSupplementaryOutputPath(
         &parsedOptions, type: .dependencyScanDiagnostics, isOutputOptions: [.serializeDiagnostics],
         outputPath: .dependencyScanSerializeDiagnosticsPath,
+        compilerOutputType: compilerOutputType,
+        compilerMode: compilerMode,
+        emitModuleSeparately: emitModuleSeparately,
+        outputFileMap: self.outputFileMap,
+        moduleName: moduleOutputInfo.name)
+    self.dependencyScanSarifDiagnosticsPath = try Self.computeSupplementaryOutputPath(
+        &parsedOptions, type: .dependencyScanSarifDiagnostics, isOutputOptions: [.serializeDiagnosticsSarif],
+        outputPath: .dependencyScanSerializeDiagnosticsSarifPath,
         compilerOutputType: compilerOutputType,
         compilerMode: compilerMode,
         emitModuleSeparately: emitModuleSeparately,
@@ -4121,7 +4154,7 @@ extension Driver {
 
     // Emit-module serialized diagnostics are always specified as a single-output
     // file
-    if type == .emitModuleDiagnostics,
+    if type == .emitModuleDiagnostics || type == .emitModuleSarifDiagnostics,
        let singleOutputPath = try outputFileMap?.existingOutputForSingleInput(
            outputType: type) {
       return singleOutputPath
