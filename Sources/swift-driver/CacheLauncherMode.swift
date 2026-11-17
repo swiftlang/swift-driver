@@ -1,4 +1,4 @@
-//===---------- CacheLauncherMode.swift - swift-cache Launcher Mode -------===//
+//===----------------------------------------------------------------------===//
 //
 // This source file is part of the Swift open source project
 //
@@ -223,7 +223,7 @@ enum CacheLauncher {
     if var parsedOptions = try? OptionTable().parse(Array(driverArgs), for: .batch,
                                                     delayThrows: true),
        let target = parsedOptions.getLastArgument(.target)?.asSingle {
-      return Triple(target).isDarwin
+      return Triple(target, normalizing: true).isDarwin
     }
     #if canImport(Darwin)
     return true
