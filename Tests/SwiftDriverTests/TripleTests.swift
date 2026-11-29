@@ -1622,6 +1622,14 @@ import class TSCBasic.DiagnosticsEngine
     #expect("none" == Triple("arm64-unknown-none").clangOSLibName)
   }
 
+  @Test func wasiPlatformName() {
+    #expect("wasi" == Triple("wasm32-unknown-wasi").platformName())
+    #expect("wasi" == Triple("wasm32-unknown-wasip1").platformName())
+    #expect("wasi" == Triple("wasm32-unknown-wasip1-threads").platformName())
+    #expect("wasip2" == Triple("wasm32-unknown-wasip2").platformName())
+    #expect("wasip3" == Triple("wasm32-unknown-wasip3").platformName())
+  }
+
   @Test func toolchainSelection() {
     let diagnostics = DiagnosticsEngine()
     struct None {}
