@@ -8,6 +8,8 @@
 
 add_executable(swift-help
   main.swift)
+set_target_properties(swift-help PROPERTIES
+  Swift_MODULE_NAME swift_help)
 target_link_libraries(swift-help PUBLIC
   SwiftOptions
   ArgumentParser

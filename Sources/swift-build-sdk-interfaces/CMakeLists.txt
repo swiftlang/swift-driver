@@ -8,6 +8,8 @@
 
 add_executable(swift-build-sdk-interfaces
   main.swift)
+set_target_properties(swift-build-sdk-interfaces PROPERTIES
+  Swift_MODULE_NAME swift_build_sdk_interfaces)
 target_link_libraries(swift-build-sdk-interfaces PUBLIC
   SwiftDriver
   SwiftDriverExecution)
