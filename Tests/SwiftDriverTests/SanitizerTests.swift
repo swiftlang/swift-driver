@@ -292,9 +292,7 @@ import Testing
     #if os(FreeBSD)
     do {
       var driver = try TestDriver(
-        args: commonArgs + [
-          "-target", "x86_64-unknown-freebsd14.3", "-sanitize=address",
-        ]
+        args: commonArgs + ["-sanitize=address"]
       )
       let plannedJobs = try await driver.planBuild()
 

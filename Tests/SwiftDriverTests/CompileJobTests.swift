@@ -860,7 +860,7 @@ import Testing
   @Test func moduleWrapJob() async throws {
     // FIXME: These tests will fail when run on macOS, because
     // swift-autolink-extract is not present
-    #if os(Linux) || os(Android)
+    #if os(Linux) || os(Android) || os(FreeBSD)
     do {
       var driver = try TestDriver(args: ["swiftc", "-target", "x86_64-unknown-linux-gnu", "-g", "foo.swift"])
       let plannedJobs = try await driver.planBuild()

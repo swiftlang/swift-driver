@@ -44,6 +44,8 @@ import CRT
     expectedDefaultContents = "-unknown-linux"
     #elseif os(Windows)
     expectedDefaultContents = "-unknown-windows-msvc"
+    #elseif os(FreeBSD)
+    expectedDefaultContents = "-unknown-freebsd"
     #else
     expectedDefaultContents = "-"
     #endif

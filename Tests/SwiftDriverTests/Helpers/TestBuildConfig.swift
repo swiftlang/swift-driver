@@ -80,6 +80,8 @@ private func hostOS() -> Set<Triple.OS> {
   return [.win32]
   #elseif os(Linux)
   return [.linux]
+  #elseif os(FreeBSD)
+  return [.freeBSD]
   #elseif os(macOS)
   return [.macosx, .darwin]
   #elseif os(iOS)

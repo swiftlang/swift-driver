@@ -448,7 +448,7 @@ import CRT
 
     // FIXME: This will fail when run on macOS, because
     // swift-autolink-extract is not present
-    #if os(Linux) || os(Android) || os(Windows)
+    #if os(Linux) || os(Android) || os(Windows) || os(FreeBSD)
     for triple in ["aarch64-unknown-linux-android", "x86_64-unknown-linux-gnu"] {
       var driver = try TestDriver(args: ["swiftc", "-profile-generate", "-target", triple, "test.swift"])
       let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
