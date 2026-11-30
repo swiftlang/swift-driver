@@ -425,6 +425,12 @@ extension Triple {
     case .haiku:
       return "haiku"
     case .wasi:
+      if osName.hasPrefix("wasip3") {
+        return "wasip3"
+      }
+      if osName.hasPrefix("wasip2") {
+        return "wasip2"
+      }
       return "wasi"
     case .emscripten:
       return "emscripten"
