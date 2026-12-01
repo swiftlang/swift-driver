@@ -636,6 +636,7 @@ final class JobServerDispatcher {
   }
 }
 
+#if !os(Windows)
 /// Reruns a system call that was interrupted by a signal.
 private func retryOnInterrupt(_ body: () -> Int) -> Int {
   while true {
@@ -645,6 +646,7 @@ private func retryOnInterrupt(_ body: () -> Int) -> Int {
     }
   }
 }
+#endif
 
 private extension TSCBasic.Diagnostic.Message {
   static var warning_jobserver_unavailable: TSCBasic.Diagnostic.Message {
