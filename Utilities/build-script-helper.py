@@ -774,6 +774,10 @@ def build_using_cmake(args, toolchain_bin, build_dir, targets):
 
     for target in targets:
         base_cmake_flags = []
+        if args.cc_bin:
+            base_cmake_flags.append("-DCMAKE_C_COMPILER:=%s" % args.cc_bin)
+        if args.cxx_bin:
+            base_cmake_flags.append("-DCMAKE_CXX_COMPILER:=%s" % args.cxx_bin)
         swift_flags = base_swift_flags.copy()
         swift_flags.append("-target %s" % target)
         if "-apple-macosx" in args.build_target:
@@ -848,11 +852,14 @@ def build_llbuild_using_cmake(
         ["touch", os.path.join(llbuild_api_dir, "codemodel-v2")]
     )
     flags = [
-        "-DCMAKE_C_COMPILER:=clang",
-        "-DCMAKE_CXX_COMPILER:=clang++",
         "-DCMAKE_CXX_FLAGS=-target %s" % target,
         "-DLLBUILD_SUPPORT_BINDINGS:=Swift",
     ]
+    # Build llbuild with clang unless a compiler was passed in.
+    if not args.cc_bin:
+        flags.append("-DCMAKE_C_COMPILER:=clang")
+    if not args.cxx_bin:
+        flags.append("-DCMAKE_CXX_COMPILER:=clang++")
     llbuild_cmake_flags = base_cmake_flags + flags
     if args.sysroot:
         llbuild_cmake_flags.append(
@@ -1089,6 +1096,18 @@ def main():
             "--cmake-bin",
             metavar="PATH",
             help="cmake binary to use for building",
+        )
+        parser.add_argument(
+            "--cc-bin",
+            metavar="PATH",
+            help="C compiler to use for building with CMake "
+            "(defaults to clang for llbuild and CMake's default otherwise)",
+        )
+        parser.add_argument(
+            "--cxx-bin",
+            metavar="PATH",
+            help="C++ compiler to use for building with CMake "
+            "(defaults to clang++ for llbuild and CMake's default otherwise)",
         )
         parser.add_argument(
             "--build-path",
