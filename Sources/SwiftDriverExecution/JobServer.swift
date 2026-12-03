@@ -136,7 +136,7 @@ final class JobServer {
 #if os(Windows)
   /// Not private: the tests construct a client over a pipe they control.
   init?(auth: String) {
-    let access = DWORD(SEMAPHORE_MODIFY_STATE | SYNCHRONIZE)
+    let access = DWORD(SEMAPHORE_MODIFY_STATE) | DWORD(SYNCHRONIZE)
     guard let semaphore = auth.withCString(encodedAs: UTF16.self, {
       OpenSemaphoreW(access, false, $0)
     }) else {
