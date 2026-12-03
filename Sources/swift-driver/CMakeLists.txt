@@ -9,6 +9,8 @@
 add_executable(swift-driver
   entrypoint.swift
   empty.swift)
+set_target_properties(swift-driver PROPERTIES
+  Swift_MODULE_NAME swift_driver)
 target_link_libraries(swift-driver PUBLIC
   SwiftDriver
   SwiftDriverExecution)
