@@ -321,10 +321,13 @@ extension Driver {
       try commandLine.appendLast(.dumpAstFormat, from: &parsedOptions)
     }
     try commandLine.appendAll(.D, from: &parsedOptions)
-    try commandLine.appendAll(.debugPrefixMap, .coveragePrefixMap, .filePrefixMap, from: &parsedOptions)
+    for prefixMap in parsedOptions.arguments(for: .debugPrefixMap, .coveragePrefixMap, .filePrefixMap) {
+      commandLine.appendFlag(prefixMap.option)
+      commandLine.appendFlag(remapPrefixMapping(prefixMap.argument.asSingle, remap: jobNeedPathRemap))
+    }
     if let map = toolchain.globalDebugPathRemapping {
       commandLine.appendFlag(.debugPrefixMap)
-      commandLine.appendFlag(map)
+      commandLine.appendFlag(remapPrefixMapping(map, remap: jobNeedPathRemap))
     }
     try commandLine.appendAllArguments(.Xfrontend, from: &parsedOptions)
     try commandLine.appendLast(.warnConcurrency, from: &parsedOptions)
@@ -1289,6 +1292,25 @@ extension Driver {
     }
     let mappedPath = remapPath(absolute: absPath)
     return try! VirtualPath(path: mappedPath.pathString)
+  }
+
+  /// Remap the prefix of a `<prefix>=<replacement>` mapping, like the ones of
+  /// `-debug-prefix-map`. The frontend applies the mapping to the paths it
+  /// sees, which are remapped with caching, so the prefix has to be remapped
+  /// the same way. Only jobs that remap their paths need this, so the mapping
+  /// is left as is when `remap` is false.
+  public mutating func remapPrefixMapping(_ mapping: String, remap: Bool = true) -> String {
+    guard remap && isCachingEnabled,
+          let separator = mapping.firstIndex(of: "="),
+          let prefix = try? AbsolutePath(validating: String(mapping[..<separator])) else {
+      return mapping
+    }
+    var mappedPrefix = remapPath(absolute: prefix).pathString
+    // The frontend matches the prefix as a string, so keep a trailing separator.
+    if mapping[..<separator].hasSuffix("/") && !mappedPrefix.hasSuffix("/") {
+      mappedPrefix += "/"
+    }
+    return mappedPrefix + mapping[separator...]
   }
 
   /// Helper function to add path to commandLine. Function will validate the path, and remap the path if needed.
