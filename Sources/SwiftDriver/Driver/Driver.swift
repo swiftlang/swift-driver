@@ -1663,6 +1663,19 @@ extension Driver {
                               location: nil)
       }
     }
+
+    if parsedOptions.hasArgument(.emitConstValuesPath),
+       compilerMode.usesPrimaryFileInputs,
+       inputFiles.filter({ $0.type.isPartOfSwiftCompilation }).count > 1 {
+      diagnosticEngine.emit(
+        .warning(
+          "'-emit-const-values-path' does not specify a single file when compiling multiple files " +
+          "without whole-module optimization; per-file const-values outputs are used. " +
+          "Use output-file-map 'const-values' entries to choose each output path."
+        ),
+        location: nil
+      )
+    }
   }
 
   // -debug-module-path embeds the path to the main swiftmodule in the

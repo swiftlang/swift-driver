@@ -1901,6 +1901,38 @@ import Testing
     }
   }
 
+  @Test func emitConstValuesPathWarnsForMultiplePrimaryInputs() async throws {
+    let warningPrefix = "'-emit-const-values-path' does not specify a single file"
+
+    do {
+      var driver = try TestDriver(args: [
+        "swiftc", "-c", "foo.swift", "bar.swift",
+        "-module-name", "Foo",
+        "-emit-const-values-path", "/tmp/requested.swiftconstvalues",
+      ])
+      _ = try await driver.planBuild()
+
+      let matchingWarnings = driver.diagnosticEngine.diagnostics.filter {
+        $0.message.text.contains(warningPrefix)
+      }
+      #expect(matchingWarnings.count == 1)
+    }
+
+    do {
+      var driver = try TestDriver(args: [
+        "swiftc", "-c", "foo.swift", "bar.swift",
+        "-whole-module-optimization",
+        "-module-name", "Foo",
+        "-emit-const-values-path", "/tmp/requested.swiftconstvalues",
+      ])
+      _ = try await driver.planBuild()
+
+      #expect(!driver.diagnosticEngine.diagnostics.contains {
+        $0.message.text.contains(warningPrefix)
+      })
+    }
+  }
+
   @Test func emitModuleSepratelyEmittingDiagnosticsWithOutputFileMap() async throws {
     try await withTemporaryDirectory { path in
       let outputFileMap = path.appending(component: "outputFileMap.json")
