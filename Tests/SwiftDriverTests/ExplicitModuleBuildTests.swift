@@ -3545,6 +3545,245 @@ func getStdlibShimsPaths(_ driver: Driver) throws -> (AbsolutePath, AbsolutePath
     #expect(moduleMap[1].isFramework == false)
   }
 
+  @Test func explicitModuleDocAndSourceInfoPlanning() throws {
+    let dependencyGraphJSON = """
+      {
+        "mainModuleName": "Main",
+        "modules": [
+          { "swift": "Main" },
+          {
+            "modulePath": "Main.swiftmodule",
+            "directDependencies": [
+              { "swift": "TextualDep" },
+              { "swiftPrebuiltExternal": "BinaryDep" }
+            ],
+            "details": {
+              "swift": {
+                "commandLine": []
+              }
+            }
+          },
+          { "swift": "TextualDep" },
+          {
+            "modulePath": "cache/TextualDep.swiftmodule",
+            "directDependencies": [
+              { "swiftPrebuiltExternal": "BinaryDep" }
+            ],
+            "details": {
+              "swift": {
+                "moduleInterfacePath": "mods/TextualDep.swiftmodule/arm64-apple-macos.swiftinterface",
+                "moduleDocPath": "mods/TextualDep.swiftmodule/arm64-apple-macos.swiftdoc",
+                "moduleSourceInfoPath": "mods/TextualDep.swiftmodule/Project/arm64-apple-macos.swiftsourceinfo",
+                "commandLine": [],
+                "contextHash": "TEXTHASH",
+                "isFramework": false
+              }
+            }
+          },
+          { "swiftPrebuiltExternal": "BinaryDep" },
+          {
+            "modulePath": "mods/BinaryDep.swiftmodule",
+            "directDependencies": [],
+            "details": {
+              "swiftPrebuiltExternal": {
+                "compiledModulePath": "mods/BinaryDep.swiftmodule",
+                "moduleDocPath": "mods/BinaryDep.swiftdoc",
+                "moduleSourceInfoPath": "mods/BinaryDep.swiftsourceinfo",
+                "isFramework": false
+              }
+            }
+          }
+        ]
+      }
+      """
+    let graph = try JSONDecoder().decode(
+      InterModuleDependencyGraph.self,
+      from: Data(dependencyGraphJSON.utf8)
+    )
+    let driver = try TestDriver(args: ["swiftc", "-explicit-module-build", "main.swift"])
+    var planner = try ExplicitDependencyBuildPlanner(
+      dependencyGraph: graph,
+      toolchain: driver.toolchain
+    )
+
+    var mainInputs: [TypedVirtualPath] = []
+    var mainCmd: [Job.ArgTemplate] = []
+    planner.resolveMainModuleDependencies(inputs: &mainInputs, commandLine: &mainCmd)
+
+    let binaryDocPath = try VirtualPath.intern(path: "mods/BinaryDep.swiftdoc")
+    let binarySourceInfoPath = try VirtualPath.intern(path: "mods/BinaryDep.swiftsourceinfo")
+    let textualDocPath = try VirtualPath.intern(path: "mods/TextualDep.swiftmodule/arm64-apple-macos.swiftdoc")
+    let textualSourceInfoPath = try VirtualPath.intern(path: "mods/TextualDep.swiftmodule/Project/arm64-apple-macos.swiftsourceinfo")
+
+    // Verify docPath and sourceInfoPath are added as main-module inputs in deterministic order.
+    let sidecarInputs = mainInputs.filter {
+      $0.type == .swiftDocumentation || $0.type == .swiftSourceInfoFile
+    }
+    #expect(sidecarInputs == [
+      TypedVirtualPath(file: binaryDocPath, type: .swiftDocumentation),
+      TypedVirtualPath(file: binarySourceInfoPath, type: .swiftSourceInfoFile),
+      TypedVirtualPath(file: textualDocPath, type: .swiftDocumentation),
+      TypedVirtualPath(file: textualSourceInfoPath, type: .swiftSourceInfoFile),
+    ])
+
+    // Verify the emitted explicit module map JSON carries docPath and sourceInfoPath.
+    let mapFlagIdx = try #require(mainCmd.firstIndex(of: .flag("-explicit-swift-module-map-file")))
+    guard case .path(let mapPath) = mainCmd[mapFlagIdx + 1],
+          case .temporaryWithKnownContents(_, let mapData) = mapPath else {
+      Issue.record("Expected temporaryWithKnownContents for -explicit-swift-module-map-file")
+      return
+    }
+    let decodedArtifacts = try JSONDecoder().decode([ModuleDependencyArtifactInfo].self, from: mapData)
+    let swiftArtifacts = decodedArtifacts.compactMap { artifact -> SwiftModuleArtifactInfo? in
+      if case .swift(let info) = artifact { return info }
+      return nil
+    }
+    let binaryEntry = try #require(swiftArtifacts.first { $0.moduleName == "BinaryDep" })
+    #expect(binaryEntry.docPath?.path == binaryDocPath)
+    #expect(binaryEntry.sourceInfoPath?.path == binarySourceInfoPath)
+    let textualEntry = try #require(swiftArtifacts.first { $0.moduleName == "TextualDep" })
+    #expect(textualEntry.docPath?.path == textualDocPath)
+    #expect(textualEntry.sourceInfoPath?.path == textualSourceInfoPath)
+
+    // Verify dependency compilation jobs (.compileModuleFromInterface) do NOT receive
+    // .swiftdoc/.swiftsourceinfo inputs.
+    let depJobs = try planner.generateExplicitModuleDependenciesBuildJobs()
+    let textualJob = try #require(depJobs.first { $0.kind == .compileModuleFromInterface && $0.moduleName == "TextualDep" })
+    let hasSidecarInput = textualJob.inputs.contains {
+      $0.type == .swiftDocumentation || $0.type == .swiftSourceInfoFile
+    }
+    #expect(!hasSidecarInput)
+  }
+
+  @Test(.requireScannerSupportsTextualModuleDocAndSourceInfo())
+  func explicitModuleDocAndSourceInfoEndToEnd() async throws {
+    try await withTemporaryDirectory { path in
+      let binModsDir = path.appending(component: "bin-mods")
+      let textModsDir = path.appending(component: "text-mods")
+      let textProjectDir = textModsDir.appending(component: "Project")
+      let symbolGraphDir = path.appending(component: "sg")
+      let moduleCachePath = path.appending(component: "module-cache")
+      try localFileSystem.createDirectory(binModsDir, recursive: true)
+      try localFileSystem.createDirectory(textProjectDir, recursive: true)
+      try localFileSystem.createDirectory(symbolGraphDir, recursive: true)
+      try localFileSystem.createDirectory(moduleCachePath, recursive: true)
+
+      let sdkArgumentsForTesting = (try? Driver.sdkArgumentsForTesting()) ?? []
+      let commonArgs = [
+        "swiftc",
+        "-swift-version", "5",
+        "-Xcc", "-Xclang", "-Xcc", "-fbuiltin-headers-in-system-modules",
+        "-emit-module",
+        "-module-cache-path", moduleCachePath.nativePathString(escaped: false),
+        "-working-directory", path.nativePathString(escaped: false),
+        "-Xfrontend", "-disable-implicit-concurrency-module-import",
+        "-Xfrontend", "-disable-implicit-string-processing-module-import",
+      ] + sdkArgumentsForTesting
+
+      // 1. Build a binary module with .swiftdoc and .swiftsourceinfo.
+      let binarySrc = path.appending(component: "BinaryDep.swift")
+      try localFileSystem.writeFileContents(
+        binarySrc,
+        bytes: """
+          /// Doc comment on BinaryThing.
+          public struct BinaryThing {
+            public init() {}
+          }
+          """
+      )
+      let binaryModPath = binModsDir.appending(component: "BinaryDep.swiftmodule")
+      let binaryDocPath = binModsDir.appending(component: "BinaryDep.swiftdoc")
+      let binarySourceInfoPath = binModsDir.appending(component: "BinaryDep.swiftsourceinfo")
+      var binDriver = try TestDriver(
+        args: commonArgs + [
+          "-enable-library-evolution",
+          "-module-name", "BinaryDep",
+          "-emit-module-path", binaryModPath.nativePathString(escaped: false),
+          "-emit-module-source-info-path", binarySourceInfoPath.nativePathString(escaped: false),
+          binarySrc.nativePathString(escaped: false),
+        ]
+      )
+      try await binDriver.run(jobs: try await binDriver.planBuild())
+      #expect(!binDriver.diagnosticEngine.hasErrors, "\(binDriver.diagnosticEngine.diagnostics)")
+
+      // 2. Build a textual .swiftinterface module with .swiftdoc and Project/ .swiftsourceinfo.
+      let textualSrc = path.appending(component: "TextualDep.swift")
+      try localFileSystem.writeFileContents(
+        textualSrc,
+        bytes: """
+          /// Doc comment on TextualThing.
+          public struct TextualThing {
+            public init() {}
+          }
+          """
+      )
+      let textualModPath = textModsDir.appending(component: "TextualDep.swiftmodule")
+      let textualInterfacePath = textModsDir.appending(component: "TextualDep.swiftinterface")
+      let textualDocPath = textModsDir.appending(component: "TextualDep.swiftdoc")
+      let textualSourceInfoPath = textProjectDir.appending(component: "TextualDep.swiftsourceinfo")
+      var textDriver = try TestDriver(
+        args: commonArgs + [
+          "-enable-library-evolution",
+          "-module-name", "TextualDep",
+          "-emit-module-path", textualModPath.nativePathString(escaped: false),
+          "-emit-module-interface-path", textualInterfacePath.nativePathString(escaped: false),
+          "-emit-module-source-info-path", textualSourceInfoPath.nativePathString(escaped: false),
+          textualSrc.nativePathString(escaped: false),
+        ]
+      )
+      try await textDriver.run(jobs: try await textDriver.planBuild())
+      #expect(!textDriver.diagnosticEngine.hasErrors, "\(textDriver.diagnosticEngine.diagnostics)")
+      try localFileSystem.removeFileTree(textualModPath)
+
+      // 3. Build Client with -explicit-module-build and -emit-symbol-graph.
+      let clientSrc = path.appending(component: "Client.swift")
+      try localFileSystem.writeFileContents(
+        clientSrc,
+        bytes: """
+          @_exported import BinaryDep
+          @_exported import TextualDep
+
+          /// Doc comment on ClientThing.
+          public struct ClientThing {
+            public var bin: BinaryThing
+            public var txt: TextualThing
+          }
+          """
+      )
+      var clientDriver = try TestDriver(
+        args: commonArgs + [
+          "-explicit-module-build",
+          "-module-name", "Client",
+          "-emit-module-path", path.appending(component: "Client.swiftmodule").nativePathString(escaped: false),
+          "-emit-symbol-graph",
+          "-emit-symbol-graph-dir", symbolGraphDir.nativePathString(escaped: false),
+          "-I", binModsDir.nativePathString(escaped: false),
+          "-I", textModsDir.nativePathString(escaped: false),
+          clientSrc.nativePathString(escaped: false),
+        ]
+      )
+      let jobs = try await clientDriver.planBuild()
+      let graph = try #require(clientDriver.intermoduleDependencyGraph)
+      let binDetails = try graph.swiftPrebuiltDetails(of: .swiftPrebuiltExternal("BinaryDep"))
+      #expect(binDetails.moduleDocPath?.path == VirtualPath.absolute(binaryDocPath).intern())
+      #expect(binDetails.moduleSourceInfoPath?.path == VirtualPath.absolute(binarySourceInfoPath).intern())
+      let textDetails = try graph.swiftModuleDetails(of: .swift("TextualDep"))
+      #expect(textDetails.moduleDocPath?.path == VirtualPath.absolute(textualDocPath).intern())
+      #expect(textDetails.moduleSourceInfoPath?.path == VirtualPath.absolute(textualSourceInfoPath).intern())
+
+      try await clientDriver.run(jobs: jobs)
+      #expect(!clientDriver.diagnosticEngine.hasErrors)
+
+      let symbolGraphPath = symbolGraphDir.appending(component: "Client.symbols.json")
+      let symbolGraphText = try localFileSystem.readFileContents(symbolGraphPath).cString
+      #expect(symbolGraphText.contains("Doc comment on ClientThing."))
+      #expect(symbolGraphText.contains("Doc comment on BinaryThing."))
+      #expect(symbolGraphText.contains("Doc comment on TextualThing."))
+      #expect(symbolGraphText.contains("BinaryDep.swift"))
+      #expect(symbolGraphText.contains("TextualDep.swift"))
+    }
+  }
+
   @Test func traceDependency() async throws {
     try await withTemporaryDirectory { path in
       let moduleCachePath = path.appending(component: "ModuleCache")

@@ -205,6 +205,12 @@ private extension SwiftScan {
     let moduleInterfacePath =
       try getOptionalPathDetail(from: moduleDetailsRef,
                                 using: api.swiftscan_swift_textual_detail_get_module_interface_path)
+    let moduleDocPath = supportsTextualModuleDocAndSourceInfo ?
+      try getOptionalPathDetail(from: moduleDetailsRef,
+                                using: api.swiftscan_swift_textual_detail_get_module_doc_path) : nil
+    let moduleSourceInfoPath = supportsTextualModuleDocAndSourceInfo ?
+      try getOptionalPathDetail(from: moduleDetailsRef,
+                                using: api.swiftscan_swift_textual_detail_get_module_source_info_path) : nil
     let compiledModuleCandidates =
       try getOptionalPathArrayDetail(from: moduleDetailsRef,
                                      using: api.swiftscan_swift_textual_detail_get_compiled_module_candidates)
@@ -265,6 +271,8 @@ private extension SwiftScan {
     }
 
     return SwiftModuleDetails(moduleInterfacePath: moduleInterfacePath,
+                              moduleDocPath: moduleDocPath,
+                              moduleSourceInfoPath: moduleSourceInfoPath,
                               compiledModuleCandidates: compiledModuleCandidates,
                               bridgingHeader: bridgingHeader,
                               commandLine: commandLine,
