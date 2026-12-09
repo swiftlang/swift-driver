@@ -131,6 +131,7 @@ extension Option {
   public static let debugCrashImmediately: Option = Option("-debug-crash-immediately", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Force a crash immediately", group: .debugCrash)
   public static let debugCycles: Option = Option("-debug-cycles", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Print out debug dumps when cycles are detected in evaluation")
   public static let debugDiagnosticNames: Option = Option("-debug-diagnostic-names", .flag, attributes: [.helpHidden, .frontend, .doesNotAffectIncrementalBuild], helpText: "Include diagnostic names when printing")
+  public static let debugDuplicateClosureDiscriminators: Option = Option("-debug-duplicate-closure-discriminators", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Assign all closures the same discriminator")
   public static let debugEmitInvalidSwiftinterfaceSyntax: Option = Option("-debug-emit-invalid-swiftinterface-syntax", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Write an invalid declaration into swiftinterface files")
   public static let debugForbidTypecheckPrefix: Option = Option("-debug-forbid-typecheck-prefix", .separate, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Triggers llvm fatal_error if typechecker tries to typecheck a decl with the provided prefix name")
   public static let debugGenericSignatures: Option = Option("-debug-generic-signatures", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Debug generic signatures")
@@ -291,7 +292,6 @@ extension Option {
   public static let disableSandbox: Option = Option("-disable-sandbox", .flag, attributes: [.frontend, .doesNotAffectIncrementalBuild], helpText: "Disable using the sandbox when executing subprocesses")
   public static let disableSendingArgsAndResultsWithRegionIsolation: Option = Option("-disable-sending-args-and-results-with-region-based-isolation", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Disable sending args and results when region-based isolation is enabled. Only enabled with asserts")
   public static let disableSilOpaqueValues: Option = Option("-disable-sil-opaque-values", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Disable SIL Opaque Values")
-  public static let disableSilOwnershipVerifier: Option = Option("-disable-sil-ownership-verifier", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Do not verify ownership invariants during SIL Verification ")
   public static let disableSilPartialApply: Option = Option("-disable-sil-partial-apply", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Disable use of partial_apply in SIL generation")
   public static let disableSilPerfOptzns: Option = Option("-disable-sil-perf-optzns", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Don't run SIL performance optimization passes")
   public static let disableSplitColdCode: Option = Option("-disable-split-cold-code", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Disable splitting of cold code when optimizing")
@@ -369,7 +369,7 @@ extension Option {
   public static let emitAssembly: Option = Option("-emit-assembly", .flag, attributes: [.frontend, .noInteractive, .doesNotAffectIncrementalBuild], helpText: "Emit assembly file(s) (-S)", group: .modes)
   public static let emitAst: Option = Option("-emit-ast", .flag, alias: Option.dumpAst, attributes: [.frontend, .noInteractive, .doesNotAffectIncrementalBuild])
   public static let emitBc: Option = Option("-emit-bc", .flag, attributes: [.frontend, .noInteractive, .doesNotAffectIncrementalBuild], helpText: "Emit LLVM BC file(s)", group: .modes)
-  public static let emitClangHeaderMinAccess: Option = Option("-emit-clang-header-min-access", .separate, attributes: [.frontend, .noInteractive, .cacheInvariant], metaVar: "<access-level>", helpText: "The minimum access level of declarations to include in the emitted header")
+  public static let emitClangHeaderMinAccess: Option = Option("-emit-clang-header-min-access", .separate, attributes: [.frontend, .noInteractive], metaVar: "<access-level>", helpText: "The minimum access level of declarations to include in the emitted header")
   public static let emitClangHeaderNonmodularIncludes: Option = Option("-emit-clang-header-nonmodular-includes", .flag, attributes: [.frontend, .noInteractive, .supplementaryOutput], helpText: "Augment emitted Objective-C header with textual imports for every included modular import")
   public static let emitClangHeaderPath: Option = Option("-emit-clang-header-path", .separate, alias: Option.emitObjcHeaderPath, attributes: [.frontend, .noInteractive, .argumentIsPath, .supplementaryOutput, .cacheInvariant], helpText: "Emit an Objective-C and C++ header file to <path>")
   public static let emitConstValuesPath: Option = Option("-emit-const-values-path", .separate, attributes: [.frontend, .noInteractive, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Emit the extracted compile-time known values to <path>")
@@ -494,7 +494,6 @@ extension Option {
   public static let enableExperimentalForwardModeDifferentiation: Option = Option("-enable-experimental-forward-mode-differentiation", .flag, attributes: [.frontend], helpText: "Enable experimental forward mode differentiation")
   public static let enableExperimentalLifetimeDependenceInference: Option = Option("-enable-experimental-lifetime-dependence-inference", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Enable experimental lifetime dependence inference")
   public static let enableExperimentalMoveOnly: Option = Option("-enable-experimental-move-only", .flag, attributes: [.helpHidden, .frontend, .noDriver, .moduleInterface], helpText: "Enable experimental move only")
-  public static let enableExperimentalNamedOpaqueTypes: Option = Option("-enable-experimental-named-opaque-types", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Enable experimental support for named opaque result types")
   public static let enableExperimentalOpaqueTypeErasure: Option = Option("-enable-experimental-opaque-type-erasure", .flag, attributes: [.helpHidden, .frontend, .noDriver, .moduleInterface], helpText: "Type-erases opaque types that conform to @_typeEraser protocols")
   public static let enableExperimentalOpenedExistentialTypes: Option = Option("-enable-experimental-opened-existential-types", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Enable experimental support for implicitly opened existentials")
   public static let enableExperimentalPairwiseBuildBlock: Option = Option("-enable-experimental-pairwise-build-block", .flag, attributes: [.helpHidden, .frontend, .noDriver, .moduleInterface], helpText: "Enable experimental pairwise 'buildBlock' for result builders")
@@ -811,7 +810,7 @@ extension Option {
   public static let prefixSerializedDebuggingOptions: Option = Option("-prefix-serialized-debugging-options", .flag, attributes: [.frontend], helpText: "Apply debug prefix mappings to serialized debug info in Swiftmodule files")
   public static let prespecializeGenericMetadata: Option = Option("-prespecialize-generic-metadata", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Statically specialize metadata for generic types at types that are known to be used in source.")
   public static let prettyPrint: Option = Option("-pretty-print", .flag, attributes: [], helpText: "Pretty-print the output JSON")
-  public static let previousModuleInstallnameMapFile: Option = Option("-previous-module-installname-map-file", .separate, attributes: [.helpHidden, .frontend, .noDriver], metaVar: "<path>", helpText: "Path to a Json file indicating module name to installname map for @_originallyDefinedIn")
+  public static let previousModuleInstallnameMapFile: Option = Option("-previous-module-installname-map-file", .separate, attributes: [.helpHidden, .frontend, .noInteractive, .argumentIsPath], metaVar: "<path>", helpText: "Path to a Json file indicating module name to installname map for @_originallyDefinedIn")
   public static let primaryFilelist: Option = Option("-primary-filelist", .separate, attributes: [.frontend, .noDriver, .argumentIsFileList], helpText: "Specify primary inputs in a file rather than on the command line")
   public static let primaryFile: Option = Option("-primary-file", .separate, attributes: [.frontend, .noDriver, .argumentIsPath], helpText: "Produce output for this file, not the whole module")
   public static let printAstDecl: Option = Option("-print-ast-decl", .flag, attributes: [.frontend, .noInteractive, .doesNotAffectIncrementalBuild], helpText: "Parse and type-check input file(s) and pretty print declarations from AST(s)", group: .modes)
@@ -920,7 +919,6 @@ extension Option {
   public static let silInlineThreshold: Option = Option("-sil-inline-threshold", .separate, attributes: [.helpHidden, .frontend, .noDriver], metaVar: "<50>", helpText: "Controls the aggressiveness of performance inlining")
   public static let silOutputDir: Option = Option("-sil-output-dir", .separate, attributes: [.argumentIsPath, .supplementaryOutput], metaVar: "<dir>", helpText: "Output SIL files to directory <dir> as additional output during compilation")
   public static let silOutputPath: Option = Option("-sil-output-path", .separate, attributes: [.frontend, .noDriver, .cacheInvariant], metaVar: "<path>", helpText: "Output SIL to <path> as additional output during compilation")
-  public static let silOwnershipVerifyAll: Option = Option("-sil-ownership-verify-all", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Verify ownership after each transform")
   public static let silRegionIsolationAssertOnUnknownPattern: Option = Option("-sil-region-isolation-assert-on-unknown-pattern", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Abort if SIL region isolation detects an unknown pattern. For compiler developers only.")
   public static let silRegionIsolationEmitIsolationHistory: Option = Option("-sil-region-isolation-emit-isolation-history", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Emit notes explaining why a disconnected value ended up in an isolated region. Enables isolation-history for every function in the module; otherwise, isolation-history is opt-in per function via @diagnose(RegionIsolationIsolationHistory, ...).")
   public static let silStopOptznsBeforeLoweringOwnership: Option = Option("-sil-stop-optzns-before-lowering-ownership", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Stop optimizing at SIL time before we lower ownership from SIL. Intended only for SIL ossa tests")
@@ -933,6 +931,7 @@ extension Option {
   public static let solverDisableCrashFailDiagnostic: Option = Option("-solver-disable-crash-fail-diagnostic", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Do not trigger assertion failure on 'failed to produce diagnostic for expression'")
   public static let solverDisableDiagnoseValidSalvage: Option = Option("-solver-disable-diagnose-valid-salvage", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Accept valid solutions in diagnostic mode")
   public static let solverDisableEnumerateSupertypes: Option = Option("-solver-disable-enumerate-supertypes", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Disable an inefficient form of inference in the solver, which allows certain optimizations")
+  public static let solverDisableExtremeEdgeContraction: Option = Option("-solver-disable-extreme-edge-contraction", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Disable an experimental optimization which will be on by default at some point")
   public static let solverDisablePerformanceHacks: Option = Option("-solver-disable-performance-hacks", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Disable various constraint solver performance optimizations that have been subsumed by subsequent improvements")
   public static let solverDisablePreparedOverloads: Option = Option("-solver-disable-prepared-overloads", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Disable experimental prepared overloads optimization")
   public static let solverDisablePromoteSupertypes: Option = Option("-solver-disable-promote-supertypes", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Disable an experimental optimization which will be on by default at some point")
@@ -944,6 +943,7 @@ extension Option {
   public static let solverEnableCrashFailDiagnostic: Option = Option("-solver-enable-crash-fail-diagnostic", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Trigger assertion failure on 'failed to produce diagnostic for expression'")
   public static let solverEnableDiagnoseValidSalvage: Option = Option("-solver-enable-diagnose-valid-salvage", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Reject valid solutions in diagnostic mode")
   public static let solverEnableEnumerateSupertypes: Option = Option("-solver-enable-enumerate-supertypes", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Enable an inefficient form of inference in the solver, which prevents certain optimizations")
+  public static let solverEnableExtremeEdgeContraction: Option = Option("-solver-enable-extreme-edge-contraction", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Enable an experimental optimization which will be on by default at some point")
   public static let solverEnablePerformanceHacks: Option = Option("-solver-enable-performance-hacks", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Enable various constraint solver performance optimizations that have been subsumed by subsequent improvements")
   public static let solverEnablePreparedOverloads: Option = Option("-solver-enable-prepared-overloads", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Enable experimental prepared overloads optimization")
   public static let solverEnablePromoteSupertypes: Option = Option("-solver-enable-promote-supertypes", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Enable an experimental optimization which will be on by default at some point")
@@ -1088,7 +1088,7 @@ extension Option {
   public static let Wwarning: Option = Option("-Wwarning", .separate, attributes: [.helpHidden, .frontend], metaVar: "<diagnostic_group>", helpText: "Treat this warning group as warning", group: .warningTreating)
   public static let Xcc: Option = Option("-Xcc", .separate, attributes: [.frontend, .synthesizeInterface], metaVar: "<arg>", helpText: "Pass <arg> to the C/C++/Objective-C compiler")
   public static let XclangLinker: Option = Option("-Xclang-linker", .separate, attributes: [.helpHidden], metaVar: "<arg>", helpText: "Pass <arg> to Clang when it is used for linking.")
-  public static let Xfrontend: Option = Option("-Xfrontend", .separate, attributes: [.helpHidden], metaVar: "<arg>", helpText: "Pass <arg> to the Swift frontend")
+  public static let Xfrontend: Option = Option("-Xfrontend", .separate, attributes: [.helpHidden, .synthesizeInterface], metaVar: "<arg>", helpText: "Pass <arg> to the Swift frontend")
   public static let XlinkerDriver: Option = Option("-Xlinker-driver", .separate, attributes: [.helpHidden], metaVar: "<arg>", helpText: "Pass <arg> to the linker driver (clang, emcc, etc.) regardless of which one is in use.")
   public static let Xlinker: Option = Option("-Xlinker", .separate, attributes: [.doesNotAffectIncrementalBuild], helpText: "Specifies an option which should be passed to the linker")
   public static let Xllvm: Option = Option("-Xllvm", .separate, attributes: [.helpHidden, .frontend], metaVar: "<arg>", helpText: "Pass <arg> to LLVM.")
@@ -1209,6 +1209,7 @@ extension Option {
       Option.debugCrashImmediately,
       Option.debugCycles,
       Option.debugDiagnosticNames,
+      Option.debugDuplicateClosureDiscriminators,
       Option.debugEmitInvalidSwiftinterfaceSyntax,
       Option.debugForbidTypecheckPrefix,
       Option.debugGenericSignatures,
@@ -1369,7 +1370,6 @@ extension Option {
       Option.disableSandbox,
       Option.disableSendingArgsAndResultsWithRegionIsolation,
       Option.disableSilOpaqueValues,
-      Option.disableSilOwnershipVerifier,
       Option.disableSilPartialApply,
       Option.disableSilPerfOptzns,
       Option.disableSplitColdCode,
@@ -1572,7 +1572,6 @@ extension Option {
       Option.enableExperimentalForwardModeDifferentiation,
       Option.enableExperimentalLifetimeDependenceInference,
       Option.enableExperimentalMoveOnly,
-      Option.enableExperimentalNamedOpaqueTypes,
       Option.enableExperimentalOpaqueTypeErasure,
       Option.enableExperimentalOpenedExistentialTypes,
       Option.enableExperimentalPairwiseBuildBlock,
@@ -1998,7 +1997,6 @@ extension Option {
       Option.silInlineThreshold,
       Option.silOutputDir,
       Option.silOutputPath,
-      Option.silOwnershipVerifyAll,
       Option.silRegionIsolationAssertOnUnknownPattern,
       Option.silRegionIsolationEmitIsolationHistory,
       Option.silStopOptznsBeforeLoweringOwnership,
@@ -2011,6 +2009,7 @@ extension Option {
       Option.solverDisableCrashFailDiagnostic,
       Option.solverDisableDiagnoseValidSalvage,
       Option.solverDisableEnumerateSupertypes,
+      Option.solverDisableExtremeEdgeContraction,
       Option.solverDisablePerformanceHacks,
       Option.solverDisablePreparedOverloads,
       Option.solverDisablePromoteSupertypes,
@@ -2022,6 +2021,7 @@ extension Option {
       Option.solverEnableCrashFailDiagnostic,
       Option.solverEnableDiagnoseValidSalvage,
       Option.solverEnableEnumerateSupertypes,
+      Option.solverEnableExtremeEdgeContraction,
       Option.solverEnablePerformanceHacks,
       Option.solverEnablePreparedOverloads,
       Option.solverEnablePromoteSupertypes,
