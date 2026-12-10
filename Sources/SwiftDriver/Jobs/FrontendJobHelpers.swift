@@ -299,10 +299,7 @@ extension Driver {
     try commandLine.appendLast(.AssumeSingleThreaded, from: &parsedOptions)
     try commandLine.appendLast(.packageDescriptionVersion, from: &parsedOptions)
     try commandLine.appendLast(.serializeDiagnosticsPath, from: &parsedOptions)
-    // Only interactive jobs take an explicit SARIF path; other jobs compute their own.
-    if kind == .interpret || kind == .repl {
-      try commandLine.appendLast(.serializeDiagnosticsSarifPath, from: &parsedOptions)
-    }
+    try commandLine.appendLast(.serializeDiagnosticsSarifPath, from: &parsedOptions)
     try commandLine.appendLast(.debugDiagnosticNames, from: &parsedOptions)
     try commandLine.appendLast(.printDiagnosticGroups, from: &parsedOptions)
     try commandLine.appendLast(.scanDependencies, from: &parsedOptions)

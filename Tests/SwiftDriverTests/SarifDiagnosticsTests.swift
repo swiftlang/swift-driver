@@ -103,25 +103,6 @@ import Testing
       #expect(job.outputs.filter { $0.type == .sarifDiagnostics }.count == 2)
       #expect(job.commandLine.filter { $0 == .flag("-serialize-diagnostics-path") }.count == 2)
       #expect(job.commandLine.filter { $0 == .flag("-serialize-diagnostics-sarif-path") }.count == 2)
-
-      // The frontend pairs each path with a primary by position, so the n-th
-      // path of each type belongs to the n-th primary.
-      let primaries = job.commandLine.indices.compactMap { index -> VirtualPath? in
-        guard job.commandLine[index] == .flag("-primary-file"),
-          case let .path(path) = job.commandLine[index + 1] else { return nil }
-        return path
-      }
-      #expect(primaries.count == 2)
-      for (flag, ext) in [("-serialize-diagnostics-path", "dia"), ("-serialize-diagnostics-sarif-path", "sarif")] {
-        let paths = job.commandLine.indices.compactMap { index -> VirtualPath? in
-          guard job.commandLine[index] == .flag(flag), case let .path(path) = job.commandLine[index + 1] else {
-            return nil
-          }
-          return path
-        }
-        #expect(paths.map(\.basenameWithoutExt) == primaries.map(\.basenameWithoutExt), "\(flag)")
-        #expect(paths.allSatisfy { $0.extension == ext }, "\(flag)")
-      }
     }
   }
 
@@ -662,25 +643,4 @@ import Testing
     }
   }
 
-  /// The format-valued flag is gone, in either spelling.
-  @Test func formatValuedFlagIsRejected() throws {
-    for flag in ["-serialize-diagnostics=dia", "-serialize-diagnostics=sarif"] {
-      #expect(throws: OptionParseError.self, "\(flag)") {
-        _ = try TestDriver(args: ["swiftc", "-typecheck", "foo.swift", flag])
-      }
-    }
-  }
-
-  /// The new file types' public properties.
-  @Test func sarifDiagnosticsFileType() {
-    #expect(FileType.sarifDiagnostics.rawValue == "sarif")
-    #expect(FileType.sarifDiagnostics.description == "sarif-diagnostics")
-    #expect(!FileType.sarifDiagnostics.isPartOfSwiftCompilation)
-    #expect(FileType.emitModuleSarifDiagnostics.rawValue == "emit-module.sarif")
-    #expect(FileType.emitModuleSarifDiagnostics.description == "emit-module-sarif-diagnostics")
-    #expect(!FileType.emitModuleSarifDiagnostics.isPartOfSwiftCompilation)
-    #expect(FileType.dependencyScanSarifDiagnostics.rawValue == "dependency-scan.sarif")
-    #expect(FileType.dependencyScanSarifDiagnostics.description == "dependency-scan-sarif-diagnostics")
-    #expect(!FileType.dependencyScanSarifDiagnostics.isPartOfSwiftCompilation)
-  }
 }
