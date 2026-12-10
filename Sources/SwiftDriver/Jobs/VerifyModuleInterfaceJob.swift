@@ -54,9 +54,11 @@ extension Driver {
 
     // Output serialized diagnostics for this job, if specifically requested
     var outputs: [TypedVirtualPath] = []
-    if let outputPath = try outputFileMap?.existingOutput(inputFile: interfaceInput.fileHandle,
-                                                      outputType: .diagnostics) {
-      outputs.append(TypedVirtualPath(file: outputPath, type: .diagnostics))
+    for type in [FileType.diagnostics, .sarifDiagnostics] {
+      if let outputPath = try outputFileMap?.existingOutput(inputFile: interfaceInput.fileHandle,
+                                                            outputType: type) {
+        outputs.append(TypedVirtualPath(file: outputPath, type: type))
+      }
     }
 
     if isExplicitModuleBuildEnabled && supportExplicitModuleVerifyInterface() {
