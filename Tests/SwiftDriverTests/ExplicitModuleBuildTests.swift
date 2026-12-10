@@ -3053,16 +3053,17 @@ func getStdlibShimsPaths(_ driver: Driver) throws -> (AbsolutePath, AbsolutePath
         #expect(driver.diagnosticEngine.hasErrors)
         let diagnostic = try #require(driver.diagnosticEngine.diagnostics.last)
         #expect(diagnostic.behavior == .error)
-        #expect(diagnostic.message.text.hasPrefix("dependency scan command failed with exit code 1\n"))
+        // The frontend's stderr uses CRLF line endings on Windows, and "\r\n" is
+        // a single Character in Swift, so it never matches "\n" in `contains`.
+        let text = diagnostic.message.text.replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(text.hasPrefix("dependency scan command failed with exit code 1\n"))
         #expect(
-          diagnostic.message.text.contains(
+          text.contains(
             "Dependency.swiftinterface:3:8: error: unable to resolve module dependency: 'invalid_module_that_never_exists'\n"
           )
         )
-        #expect(
-          diagnostic.message.text.contains("Dependency.swiftinterface:3:8: note: a dependency of Swift module 'Dependency'")
-        )
-        #expect(diagnostic.message.text.contains("Dependency.swiftinterface:3:8: note: a dependency of main module"))
+        #expect(text.contains("Dependency.swiftinterface:3:8: note: a dependency of Swift module 'Dependency'"))
+        #expect(text.contains("Dependency.swiftinterface:3:8: note: a dependency of main module"))
       }
     }
   }
