@@ -1693,6 +1693,20 @@ import Testing
     expectJobInvocationMatches(plannedJobs[0], .flag("-serialize-diagnostics-path"))
   }
 
+  @Test func previousModuleInstallnameMapFile() async throws {
+    var driver = try TestDriver(args: [
+      "swiftc", "foo.swift", "-module-name", "Foo", "-emit-module", "-emit-tbd",
+      "-previous-module-installname-map-file", "install-name-map.json",
+    ])
+    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
+    let frontendJobs = plannedJobs.filter { $0.kind == .compile || $0.kind == .emitModule }
+    #expect(!frontendJobs.isEmpty)
+    for job in frontendJobs {
+      try expectJobInvocationMatches(
+        job, .flag("-previous-module-installname-map-file"), toPathOption("install-name-map.json"))
+    }
+  }
+
   @Test func emitConstValues() async throws {
     do {  // Just single files
       var driver = try TestDriver(args: [
