@@ -380,6 +380,9 @@ extension IncrementalCompilationState {
     /// integrity of the driver's dependency graph and aborts if any errors
     /// are detected.
     public static let verifyDependencyGraphAfterEveryImport  = Options(rawValue: 1 << 3)
+    /// Rollback escape hatch: synthetically restore `Node 0 (sourceFileProvide) -> decl`
+    /// arcs for all integrated interface definitions even when the compiler omits them.
+    public static let forceSourceFileDeclArcs                = Options(rawValue: 1 << 4)
     /// Enables additional handling of explicit module build artifacts:
     /// Additional reading and writing of the inter-module dependency graph.
     public static let explicitModuleBuild                    = Options(rawValue: 1 << 6)

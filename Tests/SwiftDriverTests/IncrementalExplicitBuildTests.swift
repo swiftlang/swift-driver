@@ -547,4 +547,137 @@ struct IncrementalExplicitBuildTests: DiagVerifiable {
       compiling("main", "other")
     }
   }
+
+  // MARK: - Cross-language-mode explicit module cache & VFS overlays
+
+  /// Two targets built with `-swift-version 5` and `-swift-version 6` sharing
+  /// the same explicit module cache and importing a `.swiftinterface` module
+  /// (`A`, which re-exports a Clang module) should not reschedule explicit
+  /// `.swiftmodule` compilation from `.swiftinterface` on a subsequent 1-line
+  /// source edit.
+  /// rdar://193170334.
+  @Test func mixedSwift5AndSwift6SharedExplicitModuleCache() async throws {
+    let sdkArguments = try #require(try Driver.sdkArgumentsForTesting())
+    let h = try IncrementalTestHarness(config: .explicitModule)
+    try await withTemporaryDirectory { path in
+      let sharedCache = path.appending(component: "SharedExplicitCache")
+      try makeDirectories(sharedCache)
+
+      func makeTarget(
+        name: String,
+        swiftVersion: String
+      ) throws -> (source: AbsolutePath, args: [String]) {
+        let dir = path.appending(component: name)
+        try makeDirectories(dir)
+        let src = dir.appending(component: "main.swift")
+        try localFileSystem.writeFileContents(src) {
+          $0.send("import A\npublic func \(name)Func() { overlayFuncA() }\n")
+        }
+        let ofm = dir.appending(component: "ofm.json")
+        let masterDeps = dir.appending(component: "\(name).swiftdeps")
+        let obj = dir.appending(component: "main.o")
+        let deps = dir.appending(component: "main.swiftdeps")
+        try localFileSystem.writeFileContents(ofm) {
+          $0.send(
+            """
+            {
+              "": {
+                "swift-dependencies": "\(masterDeps.nativePathString(escaped: true))"
+              },
+              "\(src.nativePathString(escaped: true))": {
+                "object": "\(obj.nativePathString(escaped: true))",
+                "swift-dependencies": "\(deps.nativePathString(escaped: true))"
+              }
+            }
+            """
+          )
+        }
+        let args = [
+          "swiftc",
+          "-incremental",
+          "-explicit-module-build",
+          "-module-cache-path", sharedCache.pathString,
+          "-swift-version", swiftVersion,
+          "-I", h.explicitCDependenciesPath.pathString,
+          "-I", h.explicitSwiftDependenciesPath.pathString,
+          "-output-file-map", ofm.pathString,
+          "-module-name", name,
+          "-working-directory", dir.pathString,
+          "-Xfrontend", "-disable-implicit-string-processing-module-import",
+          "-c", src.pathString,
+        ] + sdkArguments
+        return (src, args)
+      }
+
+      let t5 = try makeTarget(name: "Target5", swiftVersion: "5")
+      let t6 = try makeTarget(name: "Target6", swiftVersion: "6")
+
+      for args in [t5.args, t6.args] {
+        var driver = try TestDriver(args: args)
+        let jobs = try await driver.planBuild()
+        try await driver.run(jobs: jobs)
+      }
+
+      try await Task.sleep(nanoseconds: 1_100_000_000)
+      try localFileSystem.writeFileContents(t6.source) {
+        $0.send("import A\npublic func Target6Func() { overlayFuncA(); _ = 1 }\n")
+      }
+      var driver = try TestDriver(args: t6.args)
+      let jobs = try await driver.planBuild()
+      let recompiledA = jobs.filter {
+        $0.kind == .compileModuleFromInterface && $0.description.contains(" A")
+      }
+      #expect(recompiledA.isEmpty)
+    }
+  }
+
+  /// Passing `-Xcc -ivfsoverlay` during an explicit incremental build must not
+  /// drop `.swiftmodule` fingerprints and force unrelated files (`main.swift`)
+  /// to recompile when only `other.swift` is touched.
+  /// rdar://89962308.
+  @Test func explicitIncrementalWithVFSOverlaySkipsUnchangedFile() async throws {
+    let h = try IncrementalTestHarness(config: .explicitModule)
+    let vfsPath = h.tempDir.appending(component: "overlay.yaml")
+    let realHeader = h.tempDir.appending(component: "real.h")
+    try localFileSystem.writeFileContents(realHeader) {
+      $0.send("static inline int vfs_helper(void) { return 1; }\n")
+    }
+    let virtualDir = h.tempDir.appending(component: "virtual-inc")
+    try localFileSystem.writeFileContents(vfsPath) {
+      $0.send(
+        """
+        {
+          "version": 0,
+          "case-sensitive": "false",
+          "roots": [
+            {
+              "name": "\(virtualDir.nativePathString(escaped: true))",
+              "type": "directory",
+              "contents": [
+                {
+                  "name": "virtual.h",
+                  "type": "file",
+                  "external-contents": "\(realHeader.nativePathString(escaped: true))"
+                }
+              ]
+            }
+          ]
+        }
+        """
+      )
+    }
+    let vfsArgs = ["-Xcc", "-ivfsoverlay", "-Xcc", vfsPath.pathString]
+    try await h.buildInitialState(checkDiagnostics: false, extraArguments: vfsArgs)
+    try h.touch("other")
+    try await h.doABuild(
+      "touch other with -Xcc -ivfsoverlay",
+      checkDiagnostics: false,
+      extraArguments: h.configBuildArgs + vfsArgs,
+      whenAutolinking: h.autolinkLifecycleExpectedDiags
+    ) {
+      skipping("main")
+      compiling("other")
+      skipped("main")
+    }
+  }
 }
