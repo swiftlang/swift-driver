@@ -943,6 +943,99 @@ import Testing
     #expect(!swiftDeps.contains(6))
   }
 
+  /// When a graph omits `Node 0 -> decl` arcs for declarations with complete
+  /// fingerprints (while keeping them for unfingerprinted declarations), a
+  /// file-scope interface-hash change must only invalidate dependents of
+  /// unfingerprinted declarations. A subsequent direct edit to a fingerprinted
+  /// declaration must still invalidate its dependents without needing Node 0.
+  @Test func node0FreeGraphIntegration() {
+    let graph = Self.mockGraphCreator.mockUpAGraph()
+
+    graph.simulateLoad(
+      0,
+      [.nominal: ["A1@1", "A2@2", "U"]],
+      emitSourceFileArcsForFingerprintedDecls: false
+    )
+    graph.simulateLoad(1, [.nominal: ["B1", "A1->"]])
+    graph.simulateLoad(2, [.nominal: ["C1", "A2->"]])
+    graph.simulateLoad(3, [.nominal: ["D1", "U->"]])
+    graph.ensureIsSerializable()
+
+    do {
+      let swiftDeps = graph.simulateReload(
+        0,
+        [.nominal: ["A1@1", "A2@2", "U"]],
+        "changed-file-scope",
+        emitSourceFileArcsForFingerprintedDecls: false
+      ).sorted()
+      #expect(swiftDeps == [0, 3])
+      graph.ensureIsSerializable()
+    }
+
+    do {
+      graph.setUntraced()
+      let swiftDeps = graph.simulateReload(
+        0,
+        [.nominal: ["A1@11", "A2@2", "U"]],
+        "changed-file-scope",
+        emitSourceFileArcsForFingerprintedDecls: false
+      ).sorted()
+      #expect(swiftDeps == [0, 1])
+      graph.ensureIsSerializable()
+    }
+  }
+
+  /// Validates transitive `def -> def` layout-node propagation across three
+  /// modules/files (`Lib` -> `Mid` -> `App`) without reloading `Mid` or
+  /// triggering false cascades on non-layout body edits.
+  @Test func layoutNodeDefToDefCrossModulePropagation() {
+    let graph = Self.mockGraphCreator.mockUpAGraph()
+
+    graph.simulateLoad(
+      0,
+      [.nominal: ["Settings@body1", "Settings$layout@lay1"]],
+      emitSourceFileArcsForFingerprintedDecls: false
+    )
+    graph.simulateLoad(
+      1,
+      [
+        .nominal: [
+          "StoresSettings@body1",
+          "StoresSettings$layout@lay1",
+          "Settings$layout->StoresSettings$layout",
+        ]
+      ],
+      emitSourceFileArcsForFingerprintedDecls: false
+    )
+    graph.simulateLoad(
+      2,
+      [.nominal: ["AppClient", "StoresSettings->", "StoresSettings$layout->"]],
+      emitSourceFileArcsForFingerprintedDecls: false
+    )
+    graph.ensureIsSerializable()
+
+    do {
+      let swiftDeps = graph.simulateReload(
+        0,
+        [.nominal: ["Settings@body2", "Settings$layout@lay1"]],
+        emitSourceFileArcsForFingerprintedDecls: false
+      ).sorted()
+      #expect(swiftDeps == [0])
+      graph.ensureIsSerializable()
+    }
+
+    do {
+      graph.setUntraced()
+      let swiftDeps = graph.simulateReload(
+        0,
+        [.nominal: ["Settings@body3", "Settings$layout@lay2"]],
+        emitSourceFileArcsForFingerprintedDecls: false
+      ).sorted()
+      #expect(swiftDeps == [0, 1, 2])
+      graph.ensureIsSerializable()
+    }
+  }
+
   /// Rollback kill-switch: when `.forceSourceFileDeclArcs` is enabled on the
   /// graph's incremental options, `Integrator` synthetically adds
   /// `Node 0 -> decl` arcs even for graphs emitted without them, restoring
