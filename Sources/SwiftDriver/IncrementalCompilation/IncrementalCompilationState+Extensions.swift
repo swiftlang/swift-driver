@@ -427,18 +427,16 @@ extension IncrementalCompilationState {
 
 // MARK: - OutputFileMap
 extension OutputFileMap {
-  func onlySourceFilesHaveSwiftDeps() -> Bool {
-    let nonSourceFilesWithSwiftDeps = entries.compactMap { input, outputs in
+  func firstNonSourceFileWithSwiftDeps() -> VirtualPath.Handle? {
+    entries.first { input, outputs in
       VirtualPath.lookup(input).extension != FileType.swift.rawValue &&
         input.description != "." &&
         outputs.keys.contains(.swiftDeps)
-        ? input
-        : nil
-    }
-    if let f = nonSourceFilesWithSwiftDeps.first {
-      fatalError("nonSource \(f) has swiftDeps \(entries[f]![.swiftDeps]!)")
-    }
-    return nonSourceFilesWithSwiftDeps.isEmpty
+    }?.key
+  }
+
+  func onlySourceFilesHaveSwiftDeps() -> Bool {
+    firstNonSourceFileWithSwiftDeps() == nil
   }
 }
 
