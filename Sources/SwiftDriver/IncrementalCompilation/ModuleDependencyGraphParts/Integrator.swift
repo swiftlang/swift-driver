@@ -238,6 +238,17 @@ extension ModuleDependencyGraph.Integrator {
     _ sourceFileUseNode: SourceFileDependencyGraph.Node,
     _ moduleUseNode: Graph.Node
   ) {
+    if destination.info.options.contains(.forceSourceFileDeclArcs),
+       sourceFileUseNode.key.aspect == .interface
+    {
+      if case .sourceFileProvide = sourceFileUseNode.key.designator {
+        // Don't create a self-arc on Node 0.
+      } else {
+        _ = destination.nodeFinder.record(
+          def: sourceGraph.sourceFileNodePair.interface.key,
+          use: moduleUseNode)
+      }
+    }
     sourceGraph.forEachDefDependedUpon(by: sourceFileUseNode) { def in
       let isNewUse = destination.nodeFinder.record(def: def.key,
                                                    use: moduleUseNode)

@@ -119,6 +119,9 @@ extension IncrementalCompilationState {
                                     default: false) {
       options.formUnion(.useFileHashesInModuleDependencyGraph)
     }
+    if driver.env["SWIFT_DRIVER_FORCE_SOURCE_FILE_DECL_ARCS"] == "1" {
+      options.formUnion(.forceSourceFileDeclArcs)
+    }
 
     return options
   }

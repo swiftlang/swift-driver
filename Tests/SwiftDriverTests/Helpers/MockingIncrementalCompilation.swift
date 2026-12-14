@@ -188,8 +188,19 @@ struct MockModuleDependencyGraphCreator {
     self.maxIndex = maxIndex
   }
 
-  func mockUpAGraph() -> ModuleDependencyGraph {
-    .createForBuildingFromSwiftDeps(info.buildRecordInfo.buildRecord([], []), info)
+  func mockUpAGraph(
+    extraOptions: IncrementalCompilationState.Options = []
+  ) -> ModuleDependencyGraph {
+    let graphInfo = extraOptions.isEmpty
+      ? info
+      : IncrementalCompilationState.IncrementalDependencyAndInputSetup.mock(
+          options: info.options.union(extraOptions),
+          outputFileMap: OutputFileMap.mock(maxIndex: maxIndex)
+        )
+    return .createForBuildingFromSwiftDeps(
+      graphInfo.buildRecordInfo.buildRecord([], []),
+      graphInfo
+    )
   }
 }
 

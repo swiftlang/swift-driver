@@ -942,6 +942,33 @@ import Testing
     #expect(!swiftDeps.contains(5))
     #expect(!swiftDeps.contains(6))
   }
+
+  /// Rollback kill-switch: when `.forceSourceFileDeclArcs` is enabled on the
+  /// graph's incremental options, `Integrator` synthetically adds
+  /// `Node 0 -> decl` arcs even for graphs emitted without them, restoring
+  /// conservative file-scope invalidation.
+  @Test func rollbackKillSwitchRestoresNode0Arcs() {
+    let graph = Self.mockGraphCreator.mockUpAGraph(
+      extraOptions: [.forceSourceFileDeclArcs]
+    )
+
+    graph.simulateLoad(
+      0,
+      [.nominal: ["A1@1"]],
+      emitSourceFileArcsForFingerprintedDecls: false
+    )
+    graph.simulateLoad(1, [.nominal: ["B1", "A1->"]])
+    graph.ensureIsSerializable()
+
+    let swiftDeps = graph.simulateReload(
+      0,
+      [.nominal: ["A1@1"]],
+      "changed-file-scope",
+      emitSourceFileArcsForFingerprintedDecls: false
+    ).sorted()
+    #expect(swiftDeps == [0, 1])
+    graph.ensureIsSerializable()
+  }
 }
 
 enum MockDependencyKind {
@@ -968,14 +995,16 @@ extension ModuleDependencyGraph {
     _ dependencyDescriptions: [MockDependencyKind: [String]],
     _ interfaceHash: String? = nil,
     includePrivateDeps: Bool = true,
-    hadCompilationError: Bool = false
+    hadCompilationError: Bool = false,
+    emitSourceFileArcsForFingerprintedDecls: Bool = true
   ) {
     _ = getInvalidatedNodesForSimulatedLoad(
       swiftDepsIndex,
       dependencyDescriptions,
       interfaceHash,
       includePrivateDeps: includePrivateDeps,
-      hadCompilationError: hadCompilationError
+      hadCompilationError: hadCompilationError,
+      emitSourceFileArcsForFingerprintedDecls: emitSourceFileArcsForFingerprintedDecls
     )
   }
 
@@ -984,7 +1013,8 @@ extension ModuleDependencyGraph {
     _ dependencyDescriptions: [MockDependencyKind: [String]],
     _ interfaceHash: String? = nil,
     includePrivateDeps: Bool = true,
-    hadCompilationError: Bool = false
+    hadCompilationError: Bool = false,
+    emitSourceFileArcsForFingerprintedDecls: Bool = true
   )
     -> [Int]
   {
@@ -996,7 +1026,8 @@ extension ModuleDependencyGraph {
       dependencyDescriptions,
       interfaceHash,
       includePrivateDeps: includePrivateDeps,
-      hadCompilationError: hadCompilationError
+      hadCompilationError: hadCompilationError,
+      emitSourceFileArcsForFingerprintedDecls: emitSourceFileArcsForFingerprintedDecls
     )
 
     return collectInputsUsingInvalidated(nodes: directlyInvalidatedNodes)
@@ -1008,7 +1039,8 @@ extension ModuleDependencyGraph {
     _ dependencyDescriptions: [MockDependencyKind: [String]],
     _ interfaceHashIfPresent: String? = nil,
     includePrivateDeps: Bool = true,
-    hadCompilationError: Bool = false
+    hadCompilationError: Bool = false,
+    emitSourceFileArcsForFingerprintedDecls: Bool = true
   ) -> DirectlyInvalidatedNodeSet {
     blockingConcurrentAccessOrMutation {
       let input = SwiftSourceFile(mock: swiftDepsIndex)
@@ -1019,6 +1051,7 @@ extension ModuleDependencyGraph {
       let sfdg = SourceFileDependencyGraphMocker.mock(
         includePrivateDeps: includePrivateDeps,
         hadCompilationError: hadCompilationError,
+        emitSourceFileArcsForFingerprintedDecls: emitSourceFileArcsForFingerprintedDecls,
         dependencySource: dependencySource,
         interfaceHash: interfaceHash,
         dependencyDescriptions,
@@ -1122,6 +1155,7 @@ private struct SourceFileDependencyGraphMocker: InternedStringTableHolder {
 
   private let includePrivateDeps: Bool
   private let hadCompilationError: Bool
+  private let emitSourceFileArcsForFingerprintedDecls: Bool
   private let dependencySource: DependencySource
   private let interfaceHash: String
   private let dependencyDescriptions: [(MockDependencyKind, String)]
@@ -1135,6 +1169,7 @@ private struct SourceFileDependencyGraphMocker: InternedStringTableHolder {
   static func mock(
     includePrivateDeps: Bool,
     hadCompilationError: Bool,
+    emitSourceFileArcsForFingerprintedDecls: Bool = true,
     dependencySource: DependencySource,
     interfaceHash: String,
     _ dependencyDescriptions: [MockDependencyKind: [String]],
@@ -1143,6 +1178,7 @@ private struct SourceFileDependencyGraphMocker: InternedStringTableHolder {
     var m = Self.init(
       includePrivateDeps: includePrivateDeps,
       hadCompilationError: hadCompilationError,
+      emitSourceFileArcsForFingerprintedDecls: emitSourceFileArcsForFingerprintedDecls,
       dependencySource: dependencySource,
       interfaceHash: interfaceHash,
       dependencyDescriptions:
@@ -1323,7 +1359,9 @@ private struct SourceFileDependencyGraphMocker: InternedStringTableHolder {
     // Since the current type fingerprints only include tokens in the body,
     // when the interface hash changes, it is possible that the type in the
     // file has changed.
-    addArc(def: sourceFileNodePair!.interface, use: nodePair.interface)
+    if emitSourceFileArcsForFingerprintedDecls || fingerprint == nil {
+      addArc(def: sourceFileNodePair!.interface, use: nodePair.interface)
+    }
   }
 
   private mutating func addAUsedDecl(_ kind: MockDependencyKind, _ s: String) {
