@@ -295,4 +295,73 @@ struct IncrementalInputModificationTests: DiagVerifiable {
       findingBatchingCompiling("main", "other")
     }
   }
+
+  /// Renaming a `.swift` file to a non-Swift file (such as `.m`) can leave a
+  /// stale `swift-dependencies` entry for the non-Swift path in the
+  /// `OutputFileMap`. The driver must recover cleanly instead of aborting in
+  /// `OutputFileMap.onlySourceFilesHaveSwiftDeps()`.
+  /// rdar://145544640.
+  #if os(macOS)
+  @Test(.enabled(if: sdkArgumentsAvailable))
+  func nonSwiftFileWithSwiftDepsInOutputFileMap() async throws {
+    let sdkArguments = try #require(try Driver.sdkArgumentsForTesting())
+    let productsDir = try AbsolutePath(
+      validating: Bundle(for: IncrementalTestHarness.self).bundlePath
+    ).parentDirectory
+    let driverBin = productsDir.appending(component: "swift-driver")
+    try #require(localFileSystem.exists(driverBin))
+    try await withTemporaryDirectory { path in
+      let binDir = path.appending(component: "bin")
+      try makeDirectories(binDir)
+      let swiftc = binDir.appending(component: "swiftc")
+      try localFileSystem.createSymbolicLink(swiftc, pointingAt: driverBin, relative: false)
+      let main = path.appending(component: "main.swift")
+      let renamedObjC = path.appending(component: "Renamed.m")
+      try localFileSystem.writeFileContents(main) {
+        $0.send("public let x = 1\n")
+      }
+      try localFileSystem.writeFileContents(renamedObjC) {
+        $0.send("int renamedObjC(void) { return 1; }\n")
+      }
+
+      let ofm = path.appending(component: "ofm.json")
+      let moduleDeps = path.appending(component: "theModule.swiftdeps")
+      let mainObj = path.appending(component: "main.o")
+      let mainDeps = path.appending(component: "main.swiftdeps")
+      let renamedDeps = path.appending(component: "Renamed.swiftdeps")
+      try localFileSystem.writeFileContents(ofm) {
+        $0.send(
+          """
+          {
+            "": {
+              "swift-dependencies": "\(moduleDeps.nativePathString(escaped: true))"
+            },
+            "\(main.nativePathString(escaped: true))": {
+              "object": "\(mainObj.nativePathString(escaped: true))",
+              "swift-dependencies": "\(mainDeps.nativePathString(escaped: true))"
+            },
+            "\(renamedObjC.nativePathString(escaped: true))": {
+              "swift-dependencies": "\(renamedDeps.nativePathString(escaped: true))"
+            }
+          }
+          """
+        )
+      }
+
+      let process = Process(
+        arguments: [
+          swiftc.pathString,
+          "-incremental",
+          "-output-file-map", ofm.pathString,
+          "-module-name", "theModule",
+          "-c",
+          main.pathString,
+        ] + sdkArguments
+      )
+      try process.launch()
+      let result = try await process.waitUntilExit()
+      #expect(result.exitStatus == .terminated(code: 0))
+    }
+  }
+  #endif
 }

@@ -48,6 +48,16 @@ extension IncrementalCompilationState {
       reporter = nil
     }
 
+    // A stale OutputFileMap (for example after renaming a `.swift` file to `.m`) can still
+    // list a `.swiftdeps` output for a non-Swift input.
+    // Fall back to a full rebuild and clear priors instead of aborting.
+    if let badInput = outputFileMap.firstNonSourceFileWithSwiftDeps() {
+      reporter?.reportDisablingIncrementalBuild(
+        "non-Swift file '\(VirtualPath.lookup(badInput).name)' has swift-dependencies in output file map")
+      Self.removeDependencyGraphFile(driver)
+      return nil
+    }
+
     guard let buildRecordInfo = driver.buildRecordInfo else {
       reporter?.reportDisablingIncrementalBuild("no build record path")
       return nil
