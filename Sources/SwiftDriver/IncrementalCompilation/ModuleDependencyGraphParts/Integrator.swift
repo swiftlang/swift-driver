@@ -156,9 +156,9 @@ extension ModuleDependencyGraph.Integrator {
       init(_ integrand: SourceFileDependencyGraph.Node,
            _ matchHere: ModuleDependencyGraph.Node) {
         switch (integrand.fingerprint, matchHere.fingerprint) {
-        case (nil, _):
+        case (nil, nil):
           self = .missing
-        case (_?, nil):
+        case (nil, _?), (_?, nil):
           self = .changed
         case let (integrandFingerprint?, matchHereFingerprint?):
           self = integrandFingerprint == matchHereFingerprint

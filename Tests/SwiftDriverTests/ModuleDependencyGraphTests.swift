@@ -942,6 +942,46 @@ import Testing
     #expect(!swiftDeps.contains(5))
     #expect(!swiftDeps.contains(6))
   }
+
+  /// Verify all nil/non-nil fingerprint transitions when Node 0 is unchanged:
+  /// - `non-nil -> nil` must invalidate dependents (without cascading to
+  ///   unrelated files) and clear the stored fingerprint to `nil`.
+  /// - `nil -> nil` stays `.missing` and must not spuriously invalidate.
+  /// - `nil -> non-nil` (even back to the original value) must invalidate
+  ///   again, proving the stale fingerprint was cleared on `non-nil -> nil`.
+  @Test func fingerprintTransitionNonNilToNilInvalidates() {
+    let graph = Self.mockGraphCreator.mockUpAGraph()
+
+    graph.simulateLoad(0, [.nominal: ["A@1", "U@9"]])
+    graph.simulateLoad(1, [.nominal: ["B", "A->"]])
+    graph.simulateLoad(2, [.nominal: ["C", "U->"]])
+    graph.ensureIsSerializable()
+
+    // 1. non-nil -> nil: invalidates file 1, skips unrelated file 2, and clears
+    //    A's stored fingerprint to nil.
+    do {
+      let swiftDeps = graph.simulateReload(0, [.nominal: ["A", "U@9"]]).sorted()
+      #expect(swiftDeps == [0, 1])
+      graph.ensureIsSerializable()
+    }
+
+    // 2. nil -> nil: remains `.missing`, so nothing is invalidated.
+    do {
+      graph.setUntraced()
+      let swiftDeps = graph.simulateReload(0, [.nominal: ["A", "U@9"]]).sorted()
+      #expect(swiftDeps == [])
+      graph.ensureIsSerializable()
+    }
+
+    // 3. nil -> non-nil (back to `@1`): must invalidate file 1 again, proving
+    //    step 1 cleared `@1` rather than leaving a stale fingerprint behind.
+    do {
+      graph.setUntraced()
+      let swiftDeps = graph.simulateReload(0, [.nominal: ["A@1", "U@9"]]).sorted()
+      #expect(swiftDeps == [0, 1])
+      graph.ensureIsSerializable()
+    }
+  }
 }
 
 enum MockDependencyKind {
