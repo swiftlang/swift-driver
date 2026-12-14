@@ -23,6 +23,7 @@ public struct Job: Codable, Equatable, Hashable {
     case compile
     case backend
     case link
+    case sarifMerge = "sarif-merge"
     case generateDSYM = "generate-dSYM"
     case autolinkExtract = "autolink-extract"
     case emitModule = "emit-module"
@@ -195,6 +196,9 @@ extension Job : CustomStringConvertible {
     case .link:
         return "Linking \(moduleName)"
 
+    case .sarifMerge:
+        return "Merging SARIF for module \(moduleName)"
+
     case .generateDSYM:
         return "Generating dSYM for module \(moduleName)"
 
@@ -285,7 +289,7 @@ extension Job.Kind {
         .versionRequest, .emitSupportedFeatures, .scanDependencies, .verifyModuleInterface, .printSupportedFeatures:
         return true
 
-    case .autolinkExtract, .generateDSYM, .help, .link, .verifyDebugInfo, .moduleWrap,
+    case .autolinkExtract, .generateDSYM, .help, .link, .sarifMerge, .verifyDebugInfo, .moduleWrap,
         .generateAPIBaseline, .generateABIBaseline, .compareAPIBaseline, .compareABIBaseline:
         return false
     }
@@ -299,7 +303,7 @@ extension Job.Kind {
     case .backend, .emitModule, .generatePCH, .compileModuleFromInterface,
          .generatePCM, .dumpPCM, .interpret, .repl, .printTargetInfo,
          .versionRequest, .autolinkExtract, .generateDSYM,
-         .help, .link, .verifyDebugInfo, .scanDependencies,
+         .help, .link, .sarifMerge, .verifyDebugInfo, .scanDependencies,
          .emitSupportedFeatures, .moduleWrap, .verifyModuleInterface,
          .generateAPIBaseline, .generateABIBaseline, .compareAPIBaseline,
          .compareABIBaseline, .printSupportedFeatures:
@@ -314,7 +318,7 @@ extension Job.Kind {
          .generatePCM, .verifyModuleInterface:
       return true
     case .backend, .dumpPCM, .interpret, .repl, .printTargetInfo,
-         .versionRequest, .autolinkExtract, .generateDSYM, .help, .link,
+         .versionRequest, .autolinkExtract, .generateDSYM, .help, .link, .sarifMerge,
          .verifyDebugInfo, .scanDependencies, .emitSupportedFeatures, .moduleWrap,
          .generateAPIBaseline, .generateABIBaseline, .compareAPIBaseline,
          .compareABIBaseline, .printSupportedFeatures:

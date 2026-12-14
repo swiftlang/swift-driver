@@ -36,12 +36,13 @@ public enum Tool: Hashable {
   case swiftHelp
   case swiftAPIDigester
   case emcc
+  case ratchet
 
   /// Returns a value indicating whether or not the tool supports passing arguments via response
   /// files.
   public func supportsResponseFiles(in toolchain: Toolchain) -> Bool {
     switch self {
-    case .swiftCompiler, .clang, .clangxx, .swiftAutolinkExtract, .swiftAPIDigester, .emcc:
+    case .swiftCompiler, .clang, .clangxx, .swiftAutolinkExtract, .swiftAPIDigester, .emcc, .ratchet:
       return true
 
     case .dsymutil, .lldb, .dwarfdump, .swiftHelp:
