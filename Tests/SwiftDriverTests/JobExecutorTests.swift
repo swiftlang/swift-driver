@@ -241,6 +241,45 @@ extension DarwinToolchain {
     }
   }
 
+  /// A failed compile job loses its outputs, except for its diagnostics logs,
+  /// which explain the failure.
+  @Test(.skipHostOS(.win32, comment: "Uses /bin/sh"),
+        arguments: [[FileType.diagnostics], [.sarifDiagnostics], [.diagnostics, .sarifDiagnostics]])
+  func failedCompilationKeepsDiagnostics(diagnosticsTypes: [FileType]) throws {
+    try withTemporaryDirectory { path in
+      let object = path.appending(component: "main.o")
+      let logs = diagnosticsTypes.map { path.appending(component: "main.\($0.rawValue)") }
+      let files = [object] + logs
+
+      // Stands in for a frontend that writes its outputs and then fails.
+      let compile = Job(
+        moduleName: "main",
+        kind: .compile,
+        tool: ResolvedTool(path: try AbsolutePath(validating: "/bin/sh"), supportsResponseFiles: false),
+        commandLine: [.flag("-c"), .flag("touch \"$@\"; exit 1"), .flag("sh")]
+          + files.map { .path(.absolute($0)) },
+        inputs: [],
+        primaryInputs: [],
+        outputs: [.init(file: VirtualPath.absolute(object).intern(), type: .object)]
+          + zip(logs, diagnosticsTypes).map { .init(file: VirtualPath.absolute($0).intern(), type: $1) }
+      )
+      let executor = MultiJobExecutor(
+        workload: .all([compile]),
+        resolver: try ArgsResolver(fileSystem: localFileSystem),
+        executorDelegate: JobCollectingDelegate(),
+        diagnosticsEngine: DiagnosticsEngine()
+      )
+      #expect(throws: (any Error).self) {
+        try executor.execute(env: ProcessEnv.block, fileSystem: localFileSystem)
+      }
+
+      #expect(!localFileSystem.exists(object))
+      for log in logs {
+        #expect(localFileSystem.exists(log), "\(log)")
+      }
+    }
+  }
+
   /// Ensure the executor is capable of forwarding its standard input to the compile job that requires it.
   @Test(.requireHostOS(.macosx)) func inputForwarding() async throws {
     let hostTriple = try TestDriver(args: ["swiftc", "test.swift"]).hostTriple

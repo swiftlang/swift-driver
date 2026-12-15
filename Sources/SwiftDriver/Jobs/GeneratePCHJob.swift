@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+import SwiftOptions
 import struct TSCBasic.RelativePath
 
 extension Driver {
@@ -47,23 +48,27 @@ extension Driver {
     try addRuntimeLibraryFlags(commandLine: &commandLine)
 
     // TODO: Should this just be pch output with extension changed?
-    if parsedOptions.hasArgument(.serializeDiagnostics), let outputDirectory = parsedOptions.getLastArgument(.pchOutputDir)?.asSingle {
-      commandLine.appendFlag(.serializeDiagnosticsPath)
-      let path: VirtualPath
-      if let outputPath = try outputFileMap?.existingOutput(inputFile: input.fileHandle, outputType: .diagnostics) {
-        path = VirtualPath.lookup(outputPath)
-      } else if let modulePath = parsedOptions.getLastArgument(.emitModulePath) {
-        // TODO: does this hash need to be persistent?
-        let code = UInt(bitPattern: modulePath.asSingle.hashValue)
-        let outputName = input.file.basenameWithoutExt + "-" + String(code, radix: 36)
-        path = try VirtualPath(path: outputDirectory).appending(component: outputName.appendingFileTypeExtension(.diagnostics))
-      } else {
-        path =
-          try VirtualPath.createUniqueTemporaryFile(
-            RelativePath(validating: input.file.basenameWithoutExt.appendingFileTypeExtension(.diagnostics)))
+    if let outputDirectory = parsedOptions.getLastArgument(.pchOutputDir)?.asSingle {
+      for (option, type, flag) in [(Option.serializeDiagnostics, FileType.diagnostics, "-serialize-diagnostics-path"),
+                                   (.serializeDiagnosticsSarif, .sarifDiagnostics, "-serialize-diagnostics-sarif-path")]
+          where parsedOptions.hasArgument(option) {
+        commandLine.appendFlag(flag)
+        let path: VirtualPath
+        if let outputPath = try outputFileMap?.existingOutput(inputFile: input.fileHandle, outputType: type) {
+          path = VirtualPath.lookup(outputPath)
+        } else if let modulePath = parsedOptions.getLastArgument(.emitModulePath) {
+          // TODO: does this hash need to be persistent?
+          let code = UInt(bitPattern: modulePath.asSingle.hashValue)
+          let outputName = input.file.basenameWithoutExt + "-" + String(code, radix: 36)
+          path = try VirtualPath(path: outputDirectory).appending(component: outputName.appendingFileTypeExtension(type))
+        } else {
+          path =
+            try VirtualPath.createUniqueTemporaryFile(
+              RelativePath(validating: input.file.basenameWithoutExt.appendingFileTypeExtension(type)))
+        }
+        commandLine.appendPath(path)
+        outputs.append(.init(file: path.intern(), type: type))
       }
-      commandLine.appendPath(path)
-      outputs.append(.init(file: path.intern(), type: .diagnostics))
     }
 
     // New compute and add inputs and outputs.
