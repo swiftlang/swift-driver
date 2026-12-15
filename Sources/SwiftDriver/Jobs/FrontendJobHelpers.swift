@@ -299,6 +299,7 @@ extension Driver {
     try commandLine.appendLast(.AssumeSingleThreaded, from: &parsedOptions)
     try commandLine.appendLast(.packageDescriptionVersion, from: &parsedOptions)
     try commandLine.appendLast(.serializeDiagnosticsPath, from: &parsedOptions)
+    try commandLine.appendLast(.serializeDiagnosticsSarifPath, from: &parsedOptions)
     try commandLine.appendLast(.debugDiagnosticNames, from: &parsedOptions)
     try commandLine.appendLast(.printDiagnosticGroups, from: &parsedOptions)
     try commandLine.appendLast(.scanDependencies, from: &parsedOptions)
@@ -946,6 +947,12 @@ extension Driver {
         finalOutputPath: serializedDiagnosticsFilePath,
         input: input,
         flag: "-serialize-diagnostics-path")
+
+      try addOutputOfType(
+        outputType: .sarifDiagnostics,
+        finalOutputPath: sarifDiagnosticsFilePath,
+        input: input,
+        flag: "-serialize-diagnostics-sarif-path")
 
       // Add SIL and IR outputs when explicitly requested via directory options, file maps, or -save-temps
       let saveTempsWithoutFileMap = parsedOptions.hasArgument(.saveTemps) && outputFileMap == nil
