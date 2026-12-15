@@ -77,6 +77,24 @@ import Testing
       #expect(plannedJobs[0].kind == .compile)
       expectJobInvocationMatches(plannedJobs[0], .path(.standardOutput))
     }
+
+    do {
+      // A bare "-" output means stdout, while "./-" is a file named "-".
+      var driver = try TestDriver(args: ["swiftc", "-emit-sil", "foo.swift", "-o", "-"])
+      let plannedJobs = try await driver.planBuild()
+      #expect(plannedJobs.count == 1)
+      #expect(plannedJobs[0].kind == .compile)
+      expectJobInvocationMatches(plannedJobs[0], .path(.standardOutput))
+    }
+
+    do {
+      var driver = try TestDriver(args: ["swiftc", "-emit-sil", "foo.swift", "-o", "./-"])
+      let plannedJobs = try await driver.planBuild()
+      #expect(plannedJobs.count == 1)
+      #expect(plannedJobs[0].kind == .compile)
+      try expectJobInvocationMatches(
+        plannedJobs[0], .path(.relative(try RelativePath(validating: "-"))))
+    }
   }
 
   @Test func outputFileMapLoading() async throws {

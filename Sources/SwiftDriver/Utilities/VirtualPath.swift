@@ -652,7 +652,10 @@ extension VirtualPath: CustomStringConvertible {
   public var description: String {
     switch self {
     case .relative(let path):
-      return path.pathString
+      // A relative path that is exactly "-" names a file called "-". Render
+      // it with a directory component so it is not read as stdin/stdout,
+      // which is what a bare "-" means.
+      return path.pathString == "-" ? "./-" : path.pathString
 
     case .absolute(let path), .buildArtifactWithKnownContents(let path, _):
       return path.pathString
