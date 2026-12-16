@@ -329,6 +329,26 @@ extension FileType {
       return false
     }
   }
+
+  public var isSARIF: Bool {
+    switch self {
+    case .sarifDiagnostics, .emitModuleSarifDiagnostics, .dependencyScanSarifDiagnostics:
+      return true
+    case .swift, .raw_sil, .sil, .raw_sib, .sib,
+         .object, .pch, .ast, .llvmIR, .llvmBitcode, .assembly, .swiftModule,
+         .importedModules, .indexData, .remap, .dSYM, .autolink, .dependencies,
+         .emitModuleDependencies, .swiftDocumentation, .pcm, .diagnostics,
+         .emitModuleDiagnostics, .dependencyScanDiagnostics, .objcHeader, .image, .swiftDeps, .moduleTrace,
+         .tbd, .yamlOptimizationRecord, .bitstreamOptimizationRecord,
+         .swiftInterface, .privateSwiftInterface, .packageSwiftInterface, .swiftSourceInfoFile,
+         .jsonDependencies, .clangModuleMap, .jsonTargetInfo, .jsonCompilerFeatures,
+         .jsonSwiftArtifacts, .indexUnitOutputPath, .modDepCache, .jsonAPIBaseline,
+         .jsonABIBaseline, .swiftConstValues, .jsonAPIDescriptor,
+         .moduleSummary, .moduleSemanticInfo, .cachedDiagnostics, .raw_llvmIr,
+         .jsonSupportedFeatures:
+      return false
+    }
+  }
 }
 
 extension FileType {
