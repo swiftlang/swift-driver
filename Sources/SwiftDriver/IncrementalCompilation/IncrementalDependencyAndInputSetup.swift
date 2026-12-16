@@ -223,8 +223,9 @@ extension IncrementalCompilationState {
 
     /// Reverse prefix-map a path string that was written with prefix mapping
     /// active. Converts e.g. "/^tmp/foo.swift" back to "/real/path/foo.swift".
-    func reverseMapPath(_ mappedPath: String) -> String {
-      guard !prefixMapping.isEmpty,
+    @_spi(Testing) public func reverseMapPath(_ mappedPath: String) -> String {
+      // Fast path: most strings passed here are not under a mapped prefix.
+      guard prefixMapping.contains(where: { mappedPath.hasPrefix($0.1.pathString) }),
             let mappedAbsPath = try? AbsolutePath(validating: mappedPath)
       else {
         return mappedPath
