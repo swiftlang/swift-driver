@@ -159,6 +159,7 @@ extension Option {
   public static let dependencyOnlyImport: Option = Option("-dependency-only-import", .separate, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Import the module as a dependency only")
   public static let dependencyScanCachePath: Option = Option("-dependency-scan-cache-path", .separate, attributes: [.frontend, .noDriver], helpText: "The path to output the dependency scanner's internal state.")
   public static let dependencyScanSerializeDiagnosticsPath: Option = Option("-dependency-scan-serialize-diagnostics-path", .separate, attributes: [.argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a serialized diagnostics file for the dependency scanning task to <path>")
+  public static let dependencyScanSerializeDiagnosticsSarifPath: Option = Option("-dependency-scan-serialize-diagnostics-sarif-path", .separate, attributes: [.argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file for the dependency scanning task to <path>")
   public static let deprecatedIntegratedRepl: Option = Option("-deprecated-integrated-repl", .flag, attributes: [.frontend, .noBatch], group: .modes)
   public static let deserializeDiff: Option = Option("-deserialize-diff", .flag, attributes: [.noDriver], helpText: "Deserialize diff items in a JSON file")
   public static let deserializeDiff_: Option = Option("--deserialize-diff", .flag, alias: Option.deserializeDiff, attributes: [.noDriver], helpText: "Deserialize diff items in a JSON file")
@@ -403,6 +404,7 @@ extension Option {
   public static let emitModuleSemanticInfoPath: Option = Option("-emit-module-semantic-info-path", .separate, attributes: [.frontend, .noDriver, .cacheInvariant], metaVar: "<path>", helpText: "Output semantic info of current module to <path>")
   public static let emitModuleSeparatelyWMO: Option = Option("-emit-module-separately-wmo", .flag, attributes: [.helpHidden], helpText: "Emit module files as a distinct job in wmo builds")
   public static let emitModuleSerializeDiagnosticsPath: Option = Option("-emit-module-serialize-diagnostics-path", .separate, attributes: [.argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a serialized diagnostics file for the emit-module task to <path>")
+  public static let emitModuleSerializeDiagnosticsSarifPath: Option = Option("-emit-module-serialize-diagnostics-sarif-path", .separate, attributes: [.argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file for the emit-module task to <path>")
   public static let emitModuleSourceInfoPath: Option = Option("-emit-module-source-info-path", .separate, attributes: [.frontend, .noInteractive, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Output module source info file to <path>")
   public static let emitModuleSourceInfo: Option = Option("-emit-module-source-info", .flag, attributes: [.frontend, .noDriver], helpText: "Output module source info file")
   public static let emitModuleSummaryPath: Option = Option("-emit-module-summary-path", .separate, attributes: [.frontend, .noInteractive, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Output module summary file to <path>")
@@ -908,7 +910,9 @@ extension Option {
   public static let serializeDependencyScanCache: Option = Option("-serialize-dependency-scan-cache", .flag, attributes: [.frontend, .noDriver], helpText: "After performing a dependency scan, serialize the scanner's internal state.")
   public static let serializeDiagnosticsPathEQ: Option = Option("-serialize-diagnostics-path=", .joined, alias: Option.serializeDiagnosticsPath, attributes: [.frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant])
   public static let serializeDiagnosticsPath: Option = Option("-serialize-diagnostics-path", .separate, attributes: [.frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Emit a serialized diagnostics file to <path>")
-  public static let serializeDiagnosticsEQ: Option = Option("-serialize-diagnostics=", .joined, attributes: [.frontend, .noInteractive, .supplementaryOutput, .cacheInvariant], metaVar: "<format>", helpText: "Serialize diagnostics in a specific format: 'dia', a binary format (the default), or 'sarif'")
+  public static let serializeDiagnosticsSarifPathEQ: Option = Option("-serialize-diagnostics-sarif-path=", .joined, alias: Option.serializeDiagnosticsSarifPath, attributes: [.frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant])
+  public static let serializeDiagnosticsSarifPath: Option = Option("-serialize-diagnostics-sarif-path", .separate, attributes: [.frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file to <path>")
+  public static let serializeDiagnosticsSarif: Option = Option("-serialize-diagnostics-sarif", .flag, attributes: [.frontend, .noInteractive, .supplementaryOutput, .cacheInvariant], helpText: "Serialize diagnostics in the SARIF format")
   public static let serializeDiagnostics: Option = Option("-serialize-diagnostics", .flag, attributes: [.frontend, .noInteractive, .supplementaryOutput, .cacheInvariant], helpText: "Serialize diagnostics in a binary format")
   public static let serializeModuleInterfaceDependencyHashes: Option = Option("-serialize-module-interface-dependency-hashes", .flag, attributes: [.frontend, .noDriver])
   public static let serializeParseableModuleInterfaceDependencyHashes: Option = Option("-serialize-parseable-module-interface-dependency-hashes", .flag, alias: Option.serializeModuleInterfaceDependencyHashes, attributes: [.frontend, .noDriver])
@@ -1237,6 +1241,7 @@ extension Option {
       Option.dependencyOnlyImport,
       Option.dependencyScanCachePath,
       Option.dependencyScanSerializeDiagnosticsPath,
+      Option.dependencyScanSerializeDiagnosticsSarifPath,
       Option.deprecatedIntegratedRepl,
       Option.deserializeDiff,
       Option.deserializeDiff_,
@@ -1481,6 +1486,7 @@ extension Option {
       Option.emitModuleSemanticInfoPath,
       Option.emitModuleSeparatelyWMO,
       Option.emitModuleSerializeDiagnosticsPath,
+      Option.emitModuleSerializeDiagnosticsSarifPath,
       Option.emitModuleSourceInfoPath,
       Option.emitModuleSourceInfo,
       Option.emitModuleSummaryPath,
@@ -1986,7 +1992,9 @@ extension Option {
       Option.serializeDependencyScanCache,
       Option.serializeDiagnosticsPathEQ,
       Option.serializeDiagnosticsPath,
-      Option.serializeDiagnosticsEQ,
+      Option.serializeDiagnosticsSarifPathEQ,
+      Option.serializeDiagnosticsSarifPath,
+      Option.serializeDiagnosticsSarif,
       Option.serializeDiagnostics,
       Option.serializeModuleInterfaceDependencyHashes,
       Option.serializeParseableModuleInterfaceDependencyHashes,

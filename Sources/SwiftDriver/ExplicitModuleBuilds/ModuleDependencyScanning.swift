@@ -233,6 +233,10 @@ public extension Driver {
       commandLine.appendFlag("-serialize-diagnostics-path")
       commandLine.appendPath(VirtualPath.lookup(depScanSerializedDiagnosticsPath))
     }
+    if let depScanSarifDiagnosticsPath = dependencyScanSarifDiagnosticsPath {
+      commandLine.appendFlag("-serialize-diagnostics-sarif-path")
+      commandLine.appendPath(VirtualPath.lookup(depScanSarifDiagnosticsPath))
+    }
 
     // loadedModuleTrace file.
     if loadedModuleTraceEmittedByScanner, let tracePath = loadedModuleTracePath {
