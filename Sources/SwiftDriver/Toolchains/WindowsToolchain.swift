@@ -95,6 +95,8 @@ extension WindowsToolchain.ToolchainValidationError {
       return try lookup(executable: "swift-help")
     case .emcc:
       return try lookup(executable: "emcc")
+    case .ratchet:
+      return try lookup(executable: "ratchet")
     }
   }
 

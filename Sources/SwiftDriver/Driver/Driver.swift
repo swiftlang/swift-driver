@@ -1408,7 +1408,10 @@ public struct Driver {
         outputFileMap: self.outputFileMap,
         moduleName: moduleOutputInfo.name)
     self.sarifDiagnosticsFilePath = try Self.computeSupplementaryOutputPath(
-        &parsedOptions, type: .sarifDiagnostics, isOutputOptions: [.serializeDiagnosticsSarif],
+        &parsedOptions, type: .sarifDiagnostics,
+        // -emit-module-serialize-diagnostics-sarif-path also enables emitting the final
+        // merged SARIF file.
+        isOutputOptions: [.serializeDiagnosticsSarif, .emitModuleSerializeDiagnosticsSarifPath],
         outputPath: .serializeDiagnosticsSarifPath,
         compilerOutputType: compilerOutputType,
         compilerMode: compilerMode,

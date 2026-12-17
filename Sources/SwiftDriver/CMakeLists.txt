@@ -93,6 +93,7 @@ add_library(SwiftDriver
   Jobs/PrintSupportedFeaturesJob.swift
   Jobs/PrintTargetInfoJob.swift
   Jobs/ReplJob.swift
+  Jobs/SARIFMergeJob.swift
   Jobs/SwiftHelpIntroJob.swift
   Jobs/Toolchain+InterpreterSupport.swift
   Jobs/Toolchain+LinkerSupport.swift

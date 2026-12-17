@@ -100,7 +100,7 @@ extension Driver {
       case .backend, .compileModuleFromInterface,
            .generatePCM, .dumpPCM, .repl, .printTargetInfo,
            .versionRequest, .autolinkExtract, .generateDSYM,
-           .help, .link, .verifyDebugInfo, .scanDependencies,
+           .help, .link, .sarifMerge, .verifyDebugInfo, .scanDependencies,
            .emitSupportedFeatures, .moduleWrap,
            .generateAPIBaseline, .generateABIBaseline, .compareAPIBaseline,
            .compareABIBaseline, .printSupportedFeatures:
@@ -299,7 +299,6 @@ extension Driver {
     try commandLine.appendLast(.AssumeSingleThreaded, from: &parsedOptions)
     try commandLine.appendLast(.packageDescriptionVersion, from: &parsedOptions)
     try commandLine.appendLast(.serializeDiagnosticsPath, from: &parsedOptions)
-    try commandLine.appendLast(.serializeDiagnosticsSarifPath, from: &parsedOptions)
     try commandLine.appendLast(.debugDiagnosticNames, from: &parsedOptions)
     try commandLine.appendLast(.printDiagnosticGroups, from: &parsedOptions)
     try commandLine.appendLast(.scanDependencies, from: &parsedOptions)
@@ -894,6 +893,14 @@ extension Driver {
           inputOutputMap[input]!.append(output)
         } else {
           inputOutputMap[input] = [output]
+        }
+      } else if outputType == .sarifDiagnostics {
+        // For SARIF outputs, we never want to emit the final output SARIF file directly. It should always be emitted via the
+        // SARIF merge job, even if only one frontend job emits a SARIF file.
+        if let outputFileMapPath = try outputFileMap?.existingOutputForSingleInput(outputType: outputType) {
+          outputPath = outputFileMapPath
+        } else {
+          outputPath = try VirtualPath.createUniqueTemporaryFile(RelativePath(validating: moduleOutputInfo.name.appendingFileTypeExtension(outputType))).intern()
         }
       } else {
         outputPath = finalOutputPath
