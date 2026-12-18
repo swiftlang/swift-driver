@@ -91,15 +91,14 @@ struct IncrementalInputModificationTests: DiagVerifiable {
     )
     let initialJobs = try await driver.planBuild()
     #expect(initialJobs.contains { $0.kind == .emitModule })
-    // Module-only builds should not have compile jobs since emitModuleSeparately
-    // handles the module output.
-    #expect(initialJobs.filter { $0.kind == .compile }.isEmpty)
+    #expect(initialJobs.contains { $0.kind == .compile })
     try await driver.run(jobs: initialJobs)
 
-    // Plan the build again without touching any file. This should be a null build.
+    // Even for a null build, planBuild() returns the full plan for clients
+    // that query the incremental state to decide which jobs to execute.
     let replanJobs = try await driver.planBuild()
     #expect(replanJobs.contains { $0.kind == .emitModule })
-    #expect(replanJobs.filter { $0.kind == .compile }.isEmpty)
+    #expect(replanJobs.contains { $0.kind == .compile })
   }
 
   @Test func addingInput() async throws {

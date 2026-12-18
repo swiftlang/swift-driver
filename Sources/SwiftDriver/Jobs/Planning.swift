@@ -432,9 +432,6 @@ extension Driver {
       guard compilerMode.usesPrimaryFileInputs else { break }
 
       assert(input.type.isPartOfSwiftCompilation)
-      // We can skip the compile jobs if all we want is a module when it's
-      // built separately, unless we need per-file outputs like const values
-      // that only compile jobs can produce.
       let canSkipIfOnlyModule = compilerOutputType == .swiftModule && emitModuleSeparately
       try createAndAddCompileJob(primaryInput: input,
                                  emitModuleTrace: emitModuleTrace,
@@ -476,9 +473,9 @@ extension Driver {
     addJobOutputs: ([TypedVirtualPath]) -> Void,
     explicitModulePlanner: ExplicitDependencyBuildPlanner?
   )  throws {
-    // We can skip the compile jobs if all we want is a module when it's
-    // built separately.
-    if canSkipIfOnlyModule { return }
+    // With implicit modules, the per-file jobs record imported dependencies
+    // in .swiftdeps even when a separate job emits the final module.
+    if isExplicitModuleBuildEnabled && canSkipIfOnlyModule { return }
     // If we are in the batch mode, the constructed jobs here will be batched
     // later. There is no need to produce cache key for the job.
     let compile = try compileJob(primaryInputs: [primaryInput],
