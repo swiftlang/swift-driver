@@ -60,6 +60,38 @@ import Testing
     }
   }
 
+  /// Unit test of the reverse mapping of what is read with a prefix map
+  ///
+  /// Ensure that a path under a mapped prefix is mapped back and that nothing else changes
+  @Test func reverseMapPath() throws {
+    let source = try AbsolutePath(validating: "/real/src")
+    let build = try AbsolutePath(validating: "/real/build")
+    let mappedSource = try AbsolutePath(validating: "/^src")
+    let mappedBuild = try AbsolutePath(validating: "/^build")
+    let info = IncrementalCompilationState.IncrementalDependencyAndInputSetup.mock(
+      outputFileMap: OutputFileMap.mock(maxIndex: Self.maxIndex),
+      prefixMapping: [(source, mappedSource), (build, mappedBuild)]
+    )
+    func mapsBack(_ mapped: AbsolutePath, to original: AbsolutePath) {
+      #expect(info.reverseMapPath(mapped.pathString) == original.pathString)
+    }
+    func isLeftAlone(_ string: String) {
+      #expect(info.reverseMapPath(string) == string)
+    }
+
+    mapsBack(mappedSource, to: source)
+    mapsBack(mappedSource.appending(components: "a", "b.swift"), to: source.appending(components: "a", "b.swift"))
+    mapsBack(mappedBuild.appending(component: "M.swiftmodule"), to: build.appending(component: "M.swiftmodule"))
+
+    // Begins as a mapped prefix does without being a path under it.
+    isLeftAlone(try AbsolutePath(validating: "/^srcs").appending(component: "a.swift").pathString)
+    isLeftAlone(try AbsolutePath(validating: "/elsewhere").appending(component: "a.swift").pathString)
+    isLeftAlone(source.appending(component: "a.swift").pathString)
+    isLeftAlone("a.swift")
+    isLeftAlone("SomeType")
+    isLeftAlone("")
+  }
+
   func roundTrip(_ originalGraph: ModuleDependencyGraph) throws {
     let mockPath = VirtualPath.absolute(try AbsolutePath(validating: "/module-dependency-graph"))
     let fs = InMemoryFileSystem()
