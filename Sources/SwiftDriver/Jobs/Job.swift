@@ -289,7 +289,7 @@ extension Job.Kind {
         .versionRequest, .emitSupportedFeatures, .scanDependencies, .verifyModuleInterface, .printSupportedFeatures:
         return true
 
-    case .autolinkExtract, .generateDSYM, .help, .link, .sarifMerge, .verifyDebugInfo, .moduleWrap,
+    case .autolinkExtract, .generateDSYM, .help, .link, .verifyDebugInfo, .moduleWrap, .sarifMerge,
         .generateAPIBaseline, .generateABIBaseline, .compareAPIBaseline, .compareABIBaseline:
         return false
     }
@@ -317,8 +317,8 @@ extension Job.Kind {
     case .compile, .emitModule, .generatePCH, .compileModuleFromInterface,
          .generatePCM, .verifyModuleInterface:
       return true
-    case .backend, .dumpPCM, .interpret, .repl, .printTargetInfo,
-         .versionRequest, .autolinkExtract, .generateDSYM, .help, .link, .sarifMerge,
+    case .backend, .dumpPCM, .interpret, .repl, .printTargetInfo, .sarifMerge,
+         .versionRequest, .autolinkExtract, .generateDSYM, .help, .link,
          .verifyDebugInfo, .scanDependencies, .emitSupportedFeatures, .moduleWrap,
          .generateAPIBaseline, .generateABIBaseline, .compareAPIBaseline,
          .compareABIBaseline, .printSupportedFeatures:

@@ -158,26 +158,34 @@ extension Driver {
       jobsAfterCompiles.append(job)
     }
 
+    var sarifMergeInputs: [TypedVirtualPath] = []
+
     try addPrecompileModuleDependenciesJobs(explicitModulePlanner: explicitModulePlanner,
                                             incrementalRemarks: initialIncrementalState != nil && initialIncrementalState!.incrementalOptions.contains(.showIncremental),
                                             addJob: addJobBeforeCompiles)
     let pchCompileJob = try addPrecompileBridgingHeaderJob(explicitModulePlanner: explicitModulePlanner)
-    if pchCompileJob != nil {
-      addJobBeforeCompiles(pchCompileJob!)
+    if let pchCompileJob {
+      addJobBeforeCompiles(pchCompileJob)
+      sarifMergeInputs += pchCompileJob.sarifOutputs
     }
-    let linkerInputs = try addJobsFeedingLinker(
+    let (linkerInputs, compileSarifMergeInputs) = try addJobsFeedingLinker(
       addJobBeforeCompiles: addJobBeforeCompiles,
       pchCompileJob: pchCompileJob,
       addCompileJob: addCompileJob,
       addJobAfterCompiles: addJobAfterCompiles,
       explicitModulePlanner: explicitModulePlanner)
-    try addVariantModuleJobs(addJobBeforeCompiles: addJobBeforeCompiles,
-                             addJobAfterCompiles: addJobAfterCompiles)
+    sarifMergeInputs += compileSarifMergeInputs
+
+    if let variantModuleJob = try addVariantModuleJobs(addJobBeforeCompiles: addJobBeforeCompiles,
+                                                       addJobAfterCompiles: addJobAfterCompiles) {
+      sarifMergeInputs.append(contentsOf: variantModuleJob.sarifOutputs)
+    }
     try addAPIDigesterJobs(addJob: addJobAfterCompiles)
     try addLinkAndPostLinkJobs(linkerInputs: linkerInputs,
                                debugInfo: debugInfo,
                                addJob: addJobAfterCompiles,
                                explicitModulePlanner: explicitModulePlanner)
+    try addSARIFMergeJob(sarifMergeInputs: sarifMergeInputs, addJob: addJobAfterCompiles)
 
     return JobsInPhases(beforeCompiles: jobsBeforeCompiles,
                         compileJobs: compileJobs,
@@ -185,12 +193,12 @@ extension Driver {
   }
 
   private mutating func addVariantModuleJobs(addJobBeforeCompiles: (Job) -> Void,
-                                             addJobAfterCompiles: (Job) -> Void) throws {
+                                             addJobAfterCompiles: (Job) -> Void) throws -> Job? {
     guard parsedOptions.contains(.experimentalEmitVariantModule) else {
-      return
+      return nil
     }
     guard variantModuleOutputInfo != nil else {
-      return
+      return nil
     }
 
     let explicitModulePlanner: ExplicitDependencyBuildPlanner? =
@@ -216,6 +224,8 @@ extension Driver {
                         forVariantModule: true)
 
     }
+
+    return emitVariantModuleJob
   }
 
   private mutating func addPrecompileModuleDependenciesJobs(
@@ -287,11 +297,13 @@ extension Driver {
     addCompileJob: (Job) -> Void,
     addJobAfterCompiles: (Job) -> Void,
     explicitModulePlanner: ExplicitDependencyBuildPlanner?
-  ) throws -> [TypedVirtualPath] {
+  ) throws -> (linkerInputs: [TypedVirtualPath], sarifMergeInputs: [TypedVirtualPath]) {
 
     var linkerInputs = [TypedVirtualPath]()
     func addLinkerInput(_ li: TypedVirtualPath) { linkerInputs.append(li) }
     let acceptBitcodeAsLinkerInput = lto == .llvmThin || lto == .llvmFull
+
+    var sarifMergeInputs = [TypedVirtualPath]()
 
     func addJobOutputs(_ jobOutputs: [TypedVirtualPath]) {
       for jobOutput in jobOutputs {
@@ -300,6 +312,8 @@ extension Driver {
             addLinkerInput(jobOutput)
           case .llvmBitcode where acceptBitcodeAsLinkerInput:
             addLinkerInput(jobOutput)
+          case .compileSarifDiagnostics, .emitModuleSarifDiagnostics:
+            sarifMergeInputs.append(jobOutput)
 
           default:
             break
@@ -347,6 +361,9 @@ extension Driver {
         debugInfo: debugInfo,
         addJob: addJobAfterCompiles,
         addLinkerInput: addLinkerInput)
+
+      // Feed SARIF files from emit-module job to the SARIF merge step.
+      sarifMergeInputs.append(contentsOf: emitModuleJob.sarifOutputs)
     }
 
     try addJobsForPrimaryInputs(
@@ -360,7 +377,7 @@ extension Driver {
     try addAutolinkExtractJob(linkerInputs: linkerInputs,
                               addLinkerInput: addLinkerInput,
                               addJob: addJobAfterCompiles)
-    return linkerInputs
+    return (linkerInputs: linkerInputs, sarifMergeInputs: sarifMergeInputs)
   }
 
   /// When in single compile, add one compile job and possibility multiple backend jobs.
@@ -616,6 +633,18 @@ extension Driver {
     if let baselineArg = parsedOptions.getLastArgument(.compareToBaselinePath)?.asSingle,
        let baselinePath = try? VirtualPath.intern(path: baselineArg) {
       addJob(try digesterDiagnosticsJob(modulePath: moduleOutputPath, baselinePath: baselinePath, mode: digesterMode))
+    }
+  }
+
+  private mutating func addSARIFMergeJob(
+    sarifMergeInputs: [TypedVirtualPath],
+    addJob: (Job) -> Void
+  ) throws {
+    guard !sarifMergeInputs.isEmpty
+    else { return }
+
+    if let sarifMergeJ = try sarifMergeJob(inputs: sarifMergeInputs) {
+      addJob(sarifMergeJ)
     }
   }
 

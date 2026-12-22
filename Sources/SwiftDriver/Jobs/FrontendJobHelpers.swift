@@ -950,8 +950,8 @@ extension Driver {
         flag: "-serialize-diagnostics-path")
 
       try addOutputOfType(
-        outputType: .sarifDiagnostics,
-        finalOutputPath: sarifDiagnosticsFilePath,
+        outputType: .compileSarifDiagnostics,
+        finalOutputPath: compileSarifDiagnosticsFilePath,
         input: input,
         flag: "-serialize-diagnostics-sarif-path")
 

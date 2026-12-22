@@ -433,8 +433,11 @@ public struct Driver {
   /// Path to the serialized diagnostics file.
   let serializedDiagnosticsFilePath: VirtualPath.Handle?
 
-  /// Path to the SARIF diagnostics file.
-  let sarifDiagnosticsFilePath: VirtualPath.Handle?
+  /// Path to the SARIF diagnostics file for compile jobs.
+  let compileSarifDiagnosticsFilePath: VirtualPath.Handle?
+
+  /// Path to the merged SARIF diagnostics file.
+  let mergedSarifDiagnosticsFilePath: VirtualPath.Handle?
 
   /// Path to the serialized diagnostics file of the emit-module task.
   let emitModuleSerializedDiagnosticsFilePath: VirtualPath.Handle?
@@ -1407,8 +1410,12 @@ public struct Driver {
         emitModuleSeparately: emitModuleSeparately,
         outputFileMap: self.outputFileMap,
         moduleName: moduleOutputInfo.name)
-    self.sarifDiagnosticsFilePath = try Self.computeSupplementaryOutputPath(
-        &parsedOptions, type: .sarifDiagnostics, isOutputOptions: [.serializeDiagnosticsSarif],
+
+    // These option all require multiple frontend jobs (compile, emit-module, etc.) to emit SARIF
+    let sarifEnablingOptions = [Option.serializeDiagnosticsSarif, .emitSarifDiagnostics, .emitSarifDiagnosticsPath]
+
+    self.compileSarifDiagnosticsFilePath = try Self.computeSupplementaryOutputPath(
+        &parsedOptions, type: .compileSarifDiagnostics, isOutputOptions: sarifEnablingOptions,
         outputPath: .serializeDiagnosticsSarifPath,
         compilerOutputType: compilerOutputType,
         compilerMode: compilerMode,
@@ -1424,8 +1431,16 @@ public struct Driver {
         outputFileMap: self.outputFileMap,
         moduleName: moduleOutputInfo.name)
     self.emitModuleSarifDiagnosticsFilePath = try Self.computeSupplementaryOutputPath(
-        &parsedOptions, type: .emitModuleSarifDiagnostics, isOutputOptions: [.serializeDiagnosticsSarif],
+        &parsedOptions, type: .emitModuleSarifDiagnostics, isOutputOptions: sarifEnablingOptions,
         outputPath: .emitModuleSerializeDiagnosticsSarifPath,
+        compilerOutputType: compilerOutputType,
+        compilerMode: compilerMode,
+        emitModuleSeparately: emitModuleSeparately,
+        outputFileMap: self.outputFileMap,
+        moduleName: moduleOutputInfo.name)
+    self.mergedSarifDiagnosticsFilePath = try Self.computeSupplementaryOutputPath(
+        &parsedOptions, type: .sarifDiagnostics, isOutputOptions: [.emitSarifDiagnostics],
+        outputPath: .emitSarifDiagnosticsPath,
         compilerOutputType: compilerOutputType,
         compilerMode: compilerMode,
         emitModuleSeparately: emitModuleSeparately,
@@ -1440,7 +1455,7 @@ public struct Driver {
         outputFileMap: self.outputFileMap,
         moduleName: moduleOutputInfo.name)
     self.dependencyScanSarifDiagnosticsPath = try Self.computeSupplementaryOutputPath(
-        &parsedOptions, type: .dependencyScanSarifDiagnostics, isOutputOptions: [.serializeDiagnosticsSarif],
+        &parsedOptions, type: .dependencyScanSarifDiagnostics, isOutputOptions: sarifEnablingOptions,
         outputPath: .dependencyScanSerializeDiagnosticsSarifPath,
         compilerOutputType: compilerOutputType,
         compilerMode: compilerMode,

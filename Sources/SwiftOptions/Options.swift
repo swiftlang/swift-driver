@@ -160,7 +160,7 @@ extension Option {
   public static let dependencyOnlyImport: Option = Option("-dependency-only-import", .separate, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Import the module as a dependency only")
   public static let dependencyScanCachePath: Option = Option("-dependency-scan-cache-path", .separate, attributes: [.frontend, .noDriver], helpText: "The path to output the dependency scanner's internal state.")
   public static let dependencyScanSerializeDiagnosticsPath: Option = Option("-dependency-scan-serialize-diagnostics-path", .separate, attributes: [.argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a serialized diagnostics file for the dependency scanning task to <path>")
-  public static let dependencyScanSerializeDiagnosticsSarifPath: Option = Option("-dependency-scan-serialize-diagnostics-sarif-path", .separate, attributes: [.argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file for the dependency scanning task to <path>")
+  public static let dependencyScanSerializeDiagnosticsSarifPath: Option = Option("-dependency-scan-serialize-diagnostics-sarif-path", .separate, attributes: [.helpHidden, .argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file for the dependency scanning task to <path>")
   public static let deprecatedIntegratedRepl: Option = Option("-deprecated-integrated-repl", .flag, attributes: [.frontend, .noBatch], group: .modes)
   public static let deserializeDiff: Option = Option("-deserialize-diff", .flag, attributes: [.noDriver], helpText: "Deserialize diff items in a JSON file")
   public static let deserializeDiff_: Option = Option("--deserialize-diff", .flag, alias: Option.deserializeDiff, attributes: [.noDriver], helpText: "Deserialize diff items in a JSON file")
@@ -404,7 +404,7 @@ extension Option {
   public static let emitModuleSemanticInfoPath: Option = Option("-emit-module-semantic-info-path", .separate, attributes: [.frontend, .noDriver, .cacheInvariant], metaVar: "<path>", helpText: "Output semantic info of current module to <path>")
   public static let emitModuleSeparatelyWMO: Option = Option("-emit-module-separately-wmo", .flag, attributes: [.helpHidden], helpText: "Emit module files as a distinct job in wmo builds")
   public static let emitModuleSerializeDiagnosticsPath: Option = Option("-emit-module-serialize-diagnostics-path", .separate, attributes: [.argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a serialized diagnostics file for the emit-module task to <path>")
-  public static let emitModuleSerializeDiagnosticsSarifPath: Option = Option("-emit-module-serialize-diagnostics-sarif-path", .separate, attributes: [.argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file for the emit-module task to <path>")
+  public static let emitModuleSerializeDiagnosticsSarifPath: Option = Option("-emit-module-serialize-diagnostics-sarif-path", .separate, attributes: [.helpHidden, .argumentIsPath, .supplementaryOutput], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file for the emit-module task to <path>")
   public static let emitModuleSourceInfoPath: Option = Option("-emit-module-source-info-path", .separate, attributes: [.frontend, .noInteractive, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Output module source info file to <path>")
   public static let emitModuleSourceInfo: Option = Option("-emit-module-source-info", .flag, attributes: [.frontend, .noDriver], helpText: "Output module source info file")
   public static let emitModuleSummaryPath: Option = Option("-emit-module-summary-path", .separate, attributes: [.frontend, .noInteractive, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Output module summary file to <path>")
@@ -423,7 +423,9 @@ extension Option {
   public static let emitPrivateModuleInterfacePath: Option = Option("-emit-private-module-interface-path", .separate, attributes: [.helpHidden, .frontend, .noInteractive, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Output private module interface file to <path>")
   public static let emitReferenceDependenciesPath: Option = Option("-emit-reference-dependencies-path", .separate, attributes: [.frontend, .noDriver, .cacheInvariant], metaVar: "<path>", helpText: "Output Swift-style dependencies file to <path>")
   public static let emitReferenceDependencies: Option = Option("-emit-reference-dependencies", .flag, attributes: [.frontend, .noDriver], helpText: "Emit a Swift-style dependencies file")
-  public static let emitRemapFilePath: Option = Option("-emit-remap-file-path", .separate, attributes: [.frontend, .noDriver, .noInteractive, .doesNotAffectIncrementalBuild], metaVar: "<path>", helpText: "Emit the replacement map describing Swift Migrator changes to <path>")
+  public static let emitRemapFilePath: Option = Option("-emit-remap-file-path", .separate, attributes: [.frontend, .noDriver, .noInteractive, .doesNotAffectIncrementalBuild, .argumentIsPath], metaVar: "<path>", helpText: "Emit the replacement map describing Swift Migrator changes to <path>")
+  public static let emitSarifDiagnosticsPath: Option = Option("-emit-sarif-diagnostics-path", .separate, attributes: [.argumentIsPath, .cacheInvariant], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file to <path>")
+  public static let emitSarifDiagnostics: Option = Option("-emit-sarif-diagnostics", .flag, attributes: [.noInteractive, .cacheInvariant], helpText: "Serialize diagnostics in the SARIF format")
   public static let emitSibgen: Option = Option("-emit-sibgen", .flag, attributes: [.frontend, .noInteractive, .doesNotAffectIncrementalBuild], helpText: "Emit serialized AST + raw SIL file(s)", group: .modes)
   public static let emitSib: Option = Option("-emit-sib", .flag, attributes: [.frontend, .noInteractive, .doesNotAffectIncrementalBuild], helpText: "Emit serialized AST + canonical SIL file(s)", group: .modes)
   public static let emitSilgenOssa: Option = Option("-emit-silgen-ossa", .flag, attributes: [.frontend, .noInteractive, .doesNotAffectIncrementalBuild], helpText: "Emit raw SIL file(s) at the earliest point it has reached complete OSSA after SILGen", group: .modes)
@@ -909,9 +911,9 @@ extension Option {
   public static let serializeDependencyScanCache: Option = Option("-serialize-dependency-scan-cache", .flag, attributes: [.frontend, .noDriver], helpText: "After performing a dependency scan, serialize the scanner's internal state.")
   public static let serializeDiagnosticsPathEQ: Option = Option("-serialize-diagnostics-path=", .joined, alias: Option.serializeDiagnosticsPath, attributes: [.frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant])
   public static let serializeDiagnosticsPath: Option = Option("-serialize-diagnostics-path", .separate, attributes: [.frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Emit a serialized diagnostics file to <path>")
-  public static let serializeDiagnosticsSarifPathEQ: Option = Option("-serialize-diagnostics-sarif-path=", .joined, alias: Option.serializeDiagnosticsSarifPath, attributes: [.frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant])
-  public static let serializeDiagnosticsSarifPath: Option = Option("-serialize-diagnostics-sarif-path", .separate, attributes: [.frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file to <path>")
-  public static let serializeDiagnosticsSarif: Option = Option("-serialize-diagnostics-sarif", .flag, attributes: [.frontend, .noInteractive, .supplementaryOutput, .cacheInvariant], helpText: "Serialize diagnostics in the SARIF format")
+  public static let serializeDiagnosticsSarifPathEQ: Option = Option("-serialize-diagnostics-sarif-path=", .joined, alias: Option.serializeDiagnosticsSarifPath, attributes: [.helpHidden, .frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant])
+  public static let serializeDiagnosticsSarifPath: Option = Option("-serialize-diagnostics-sarif-path", .separate, attributes: [.helpHidden, .frontend, .noBatch, .argumentIsPath, .supplementaryOutput, .cacheInvariant], metaVar: "<path>", helpText: "Emit a SARIF diagnostics file to <path>")
+  public static let serializeDiagnosticsSarif: Option = Option("-serialize-diagnostics-sarif", .flag, attributes: [.helpHidden, .frontend, .noInteractive, .supplementaryOutput, .cacheInvariant], helpText: "Serialize diagnostics in the SARIF format")
   public static let serializeDiagnostics: Option = Option("-serialize-diagnostics", .flag, attributes: [.frontend, .noInteractive, .supplementaryOutput, .cacheInvariant], helpText: "Serialize diagnostics in a binary format")
   public static let serializeModuleInterfaceDependencyHashes: Option = Option("-serialize-module-interface-dependency-hashes", .flag, attributes: [.frontend, .noDriver])
   public static let serializeParseableModuleInterfaceDependencyHashes: Option = Option("-serialize-parseable-module-interface-dependency-hashes", .flag, alias: Option.serializeModuleInterfaceDependencyHashes, attributes: [.frontend, .noDriver])
@@ -1079,6 +1081,7 @@ extension Option {
   public static let warnSwift3ObjcInferenceMinimal: Option = Option("-warn-swift3-objc-inference-minimal", .flag, attributes: [.helpHidden, .frontend, .doesNotAffectIncrementalBuild], helpText: "Deprecated, has no effect")
   public static let warnSwift3ObjcInference: Option = Option("-warn-swift3-objc-inference", .flag, alias: Option.warnSwift3ObjcInferenceComplete, attributes: [.helpHidden, .frontend, .doesNotAffectIncrementalBuild])
   public static let warningsAsErrors: Option = Option("-warnings-as-errors", .flag, attributes: [.frontend], helpText: "Treat warnings as errors", group: .warningTreating)
+  public static let Waudit: Option = Option("-Waudit", .separate, attributes: [.helpHidden, .frontend], metaVar: "<diagnostic_group>", helpText: "Enable auditing for this warning group", group: .warningTreating)
   public static let weakLinkAtTarget: Option = Option("-weak-link-at-target", .flag, attributes: [.helpHidden, .frontend, .noDriver], helpText: "Weakly link symbols for declarations that were introduced at the deployment target. Symbols introduced before the deployment target are still strongly linked.")
   public static let weakLinkSpanCompatibilityLib: Option = Option("-weak-link-span-compatibility-lib", .flag, attributes: [.frontend], helpText: "Weakly link the symbols that are back deployed by the Span compatibility library instead of strongly linking them, when the deployment target predates the OS release that introduced them")
   public static let Werror: Option = Option("-Werror", .separate, attributes: [.helpHidden, .frontend], metaVar: "<diagnostic_group>", helpText: "Treat this warning group as error", group: .warningTreating)
@@ -1086,6 +1089,7 @@ extension Option {
   public static let windowsSdkRoot: Option = Option("-windows-sdk-root", .separate, attributes: [.frontend, .synthesizeInterface, .argumentIsPath], metaVar: "<root>", helpText: "Windows SDK Root")
   public static let windowsSdkVersion: Option = Option("-windows-sdk-version", .separate, attributes: [.frontend, .synthesizeInterface], metaVar: "<version>", helpText: "Windows SDK Version")
   public static let wmo: Option = Option("-wmo", .flag, alias: Option.wholeModuleOptimization, attributes: [.helpHidden, .frontend, .noInteractive])
+  public static let WnoAudit: Option = Option("-Wno-audit", .separate, attributes: [.helpHidden, .frontend], metaVar: "<diagnostic_group>", helpText: "Disable auditing for this warning group", group: .warningTreating)
   public static let workingDirectoryEQ: Option = Option("-working-directory=", .joined, alias: Option.workingDirectory)
   public static let workingDirectory: Option = Option("-working-directory", .separate, metaVar: "<path>", helpText: "Resolve file paths relative to the specified directory")
   public static let writeOutputHashXattr: Option = Option("-write-output-hash-xattr", .flag, attributes: [.frontend, .cacheInvariant], helpText: "When caching, write the output file's hash (as determined by the CAS hashing schema) as a file extended attribute.")
@@ -1506,6 +1510,8 @@ extension Option {
       Option.emitReferenceDependenciesPath,
       Option.emitReferenceDependencies,
       Option.emitRemapFilePath,
+      Option.emitSarifDiagnosticsPath,
+      Option.emitSarifDiagnostics,
       Option.emitSibgen,
       Option.emitSib,
       Option.emitSilgenOssa,
@@ -2161,6 +2167,7 @@ extension Option {
       Option.warnSwift3ObjcInferenceMinimal,
       Option.warnSwift3ObjcInference,
       Option.warningsAsErrors,
+      Option.Waudit,
       Option.weakLinkAtTarget,
       Option.weakLinkSpanCompatibilityLib,
       Option.Werror,
@@ -2168,6 +2175,7 @@ extension Option {
       Option.windowsSdkRoot,
       Option.windowsSdkVersion,
       Option.wmo,
+      Option.WnoAudit,
       Option.workingDirectoryEQ,
       Option.workingDirectory,
       Option.writeOutputHashXattr,

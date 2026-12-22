@@ -100,7 +100,7 @@ extension Driver {
          .clangModuleMap, .jsonCompilerFeatures, .jsonTargetInfo, .jsonSwiftArtifacts,
          .indexUnitOutputPath, .modDepCache, .jsonAPIBaseline, .jsonABIBaseline,
          .swiftConstValues, .jsonAPIDescriptor, .moduleSummary, .moduleSemanticInfo, .dependencyScanDiagnostics,
-         .sarifDiagnostics, .emitModuleSarifDiagnostics, .dependencyScanSarifDiagnostics,
+         .sarifDiagnostics, .emitModuleSarifDiagnostics, .dependencyScanSarifDiagnostics, .compileSarifDiagnostics,
          .cachedDiagnostics, .jsonSupportedFeatures, nil:
       return false
     }
@@ -553,7 +553,8 @@ extension FileType {
          .swiftSourceInfoFile, .clangModuleMap, .jsonSwiftArtifacts,
          .indexUnitOutputPath, .modDepCache, .jsonAPIBaseline, .jsonABIBaseline,
          .swiftConstValues, .jsonAPIDescriptor, .moduleSummary, .moduleSemanticInfo,
-         .cachedDiagnostics, .dependencyScanDiagnostics, .dependencyScanSarifDiagnostics:
+         .cachedDiagnostics, .dependencyScanDiagnostics, .dependencyScanSarifDiagnostics,
+         .compileSarifDiagnostics:
       fatalError("Output type can never be a primary output")
     }
   }

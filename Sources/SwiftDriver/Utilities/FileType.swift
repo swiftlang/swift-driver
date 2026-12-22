@@ -89,6 +89,9 @@ public enum FileType: String, Hashable, CaseIterable, Codable {
   /// Diagnostics serialized to SARIF
   case sarifDiagnostics = "sarif"
 
+  /// Diagnostics produced by compilation, serialized to SARIF
+  case compileSarifDiagnostics = "compile.sarif"
+
   /// Serialized diagnostics produced by module-generation
   case emitModuleDiagnostics = "emit-module.dia"
 
@@ -268,6 +271,9 @@ extension FileType: CustomStringConvertible {
     case .sarifDiagnostics:
       return "sarif-diagnostics"
 
+    case .compileSarifDiagnostics:
+      return "compile-sarif-diagnostics"
+
     case .emitModuleDiagnostics:
       return "emit-module-diagnostics"
 
@@ -319,6 +325,7 @@ extension FileType {
          .emitModuleDependencies, .swiftDocumentation, .pcm, .diagnostics,
          .emitModuleDiagnostics, .dependencyScanDiagnostics, .objcHeader, .image, .swiftDeps, .moduleTrace,
          .sarifDiagnostics, .emitModuleSarifDiagnostics, .dependencyScanSarifDiagnostics,
+         .compileSarifDiagnostics,
          .tbd, .yamlOptimizationRecord, .bitstreamOptimizationRecord,
          .swiftInterface, .privateSwiftInterface, .packageSwiftInterface, .swiftSourceInfoFile,
          .jsonDependencies, .clangModuleMap, .jsonTargetInfo, .jsonCompilerFeatures,
@@ -457,6 +464,8 @@ extension FileType {
       return "dependency-scan-diagnostics"
     case .dependencyScanSarifDiagnostics:
       return "dependency-scan-sarif-diagnostics"
+    case .compileSarifDiagnostics:
+      return "compile-sarif-diagnostics"
     case .indexUnitOutputPath:
       return "index-unit-output-path"
     case .jsonAPIBaseline:
@@ -489,7 +498,7 @@ extension FileType {
          .jsonSwiftArtifacts, .jsonAPIBaseline, .jsonABIBaseline, .swiftConstValues,
          .jsonAPIDescriptor, .moduleSummary, .moduleSemanticInfo, .cachedDiagnostics,
          .raw_llvmIr, .jsonSupportedFeatures, .sarifDiagnostics, .emitModuleSarifDiagnostics,
-         .dependencyScanSarifDiagnostics:
+         .dependencyScanSarifDiagnostics, .compileSarifDiagnostics:
       return true
     case .image, .object, .dSYM, .pch, .sib, .raw_sib, .swiftModule,
          .swiftDocumentation, .swiftSourceInfoFile, .llvmBitcode, .diagnostics,
@@ -510,6 +519,7 @@ extension FileType {
          .privateSwiftInterface, .packageSwiftInterface, .swiftSourceInfoFile, .raw_sil, .raw_sib,
          .diagnostics, .emitModuleDiagnostics, .objcHeader, .swiftDeps, .remap,
          .sarifDiagnostics, .emitModuleSarifDiagnostics, .dependencyScanSarifDiagnostics,
+         .compileSarifDiagnostics,
          .importedModules, .tbd, .moduleTrace, .indexData, .yamlOptimizationRecord,
          .modDepCache, .bitstreamOptimizationRecord, .pcm, .pch, .jsonDependencies,
          .clangModuleMap, .jsonCompilerFeatures, .jsonTargetInfo, .jsonSwiftArtifacts,
@@ -526,7 +536,7 @@ extension FileType {
     case .swift, .ast, .indexData, .indexUnitOutputPath, .jsonCompilerFeatures, .jsonTargetInfo, .jsonSupportedFeatures:
       return false
     case .sil, .sib, .image, .object, .dSYM, .dependencies, .autolink, .swiftModule, .swiftDocumentation, .swiftInterface, .privateSwiftInterface, .packageSwiftInterface, .swiftSourceInfoFile, .swiftConstValues, .assembly, .raw_sil, .raw_sib, .llvmIR, .llvmBitcode, .diagnostics, .emitModuleDiagnostics, .emitModuleDependencies, .objcHeader, .swiftDeps, .modDepCache, .remap, .importedModules, .tbd, .jsonDependencies, .jsonSwiftArtifacts, .moduleTrace, .yamlOptimizationRecord, .bitstreamOptimizationRecord, .pcm, .pch, .clangModuleMap, .jsonAPIBaseline, .jsonABIBaseline, .jsonAPIDescriptor, .moduleSummary, .moduleSemanticInfo, .cachedDiagnostics, .raw_llvmIr, .dependencyScanDiagnostics,
-         .sarifDiagnostics, .emitModuleSarifDiagnostics, .dependencyScanSarifDiagnostics:
+        .sarifDiagnostics, .emitModuleSarifDiagnostics, .dependencyScanSarifDiagnostics, .compileSarifDiagnostics:
       return true
     }
   }
@@ -535,7 +545,7 @@ extension FileType {
   var supportCaching: Bool {
     switch self {
     case .diagnostics, .emitModuleDiagnostics, // diagnostics are cached using cached diagnostics.
-         .sarifDiagnostics, .emitModuleSarifDiagnostics,
+         .sarifDiagnostics, .emitModuleSarifDiagnostics, .compileSarifDiagnostics,
          // Those are by-product from swift-driver and not considered outputs need caching.
          .jsonSwiftArtifacts, .remap, .indexUnitOutputPath, .modDepCache,
          // the remaining should not be an output from a caching swift job.
@@ -552,6 +562,29 @@ extension FileType {
          .jsonAPIBaseline, .jsonABIBaseline, .swiftConstValues, .jsonAPIDescriptor,
          .moduleSummary, .moduleSemanticInfo, .cachedDiagnostics, .raw_llvmIr:
       return true
+    }
+  }
+}
+
+extension FileType {
+  public var isSARIF: Bool {
+    switch self {
+    case .sarifDiagnostics, .emitModuleSarifDiagnostics, .dependencyScanSarifDiagnostics,
+         .compileSarifDiagnostics:
+      return true
+    case .swift, .raw_sil, .sil, .raw_sib, .sib,
+         .object, .pch, .ast, .llvmIR, .llvmBitcode, .assembly, .swiftModule,
+         .importedModules, .indexData, .remap, .dSYM, .autolink, .dependencies,
+         .emitModuleDependencies, .swiftDocumentation, .pcm, .diagnostics,
+         .emitModuleDiagnostics, .dependencyScanDiagnostics, .objcHeader, .image, .swiftDeps, .moduleTrace,
+         .tbd, .yamlOptimizationRecord, .bitstreamOptimizationRecord,
+         .swiftInterface, .privateSwiftInterface, .packageSwiftInterface, .swiftSourceInfoFile,
+         .jsonDependencies, .clangModuleMap, .jsonTargetInfo, .jsonCompilerFeatures,
+         .jsonSwiftArtifacts, .indexUnitOutputPath, .modDepCache, .jsonAPIBaseline,
+         .jsonABIBaseline, .swiftConstValues, .jsonAPIDescriptor,
+         .moduleSummary, .moduleSemanticInfo, .cachedDiagnostics, .raw_llvmIr,
+         .jsonSupportedFeatures:
+      return false
     }
   }
 }

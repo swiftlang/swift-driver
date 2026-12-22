@@ -50,7 +50,7 @@ extension Driver {
     // TODO: Should this just be pch output with extension changed?
     if let outputDirectory = parsedOptions.getLastArgument(.pchOutputDir)?.asSingle {
       for (option, type, flag) in [(Option.serializeDiagnostics, FileType.diagnostics, "-serialize-diagnostics-path"),
-                                   (.serializeDiagnosticsSarif, .sarifDiagnostics, "-serialize-diagnostics-sarif-path")]
+                                   (.serializeDiagnosticsSarif, .compileSarifDiagnostics, "-serialize-diagnostics-sarif-path")]
           where parsedOptions.hasArgument(option) {
         commandLine.appendFlag(flag)
         let path: VirtualPath
