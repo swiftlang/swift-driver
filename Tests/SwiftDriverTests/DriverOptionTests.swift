@@ -209,6 +209,23 @@ import Testing
 
     let driver4 = try TestDriver(args: ["swift", "-", "-working-directory", "-wobble"])
     #expect(driver4.inputFiles == [TypedVirtualPath(file: .standardInput, type: .swift)])
+
+    // A file named "-" spelled with a directory component is not stdin, and
+    // must not resolve to a bare "-" argument, which the frontend reads as
+    // stdin.
+    let driver5 = try TestDriver(args: ["swift", "./-"])
+    #expect(driver5.inputFiles.count == 1)
+    #expect(driver5.inputFiles[0].file == .relative(try RelativePath(validating: "-")))
+    let resolver = try ArgsResolver(fileSystem: localFileSystem)
+#if os(Windows)
+    #expect(try resolver.resolve(path: driver5.inputFiles[0].file) == ".\\-")
+#else
+    #expect(try resolver.resolve(path: driver5.inputFiles[0].file) == "./-")
+#endif
+    #expect(try resolver.resolve(path: .standardInput) == "-")
+    // Interning a bare "-" gives standard output, never the file above.
+    #expect(try VirtualPath.intern(path: "-") == .standardOutput)
+    #expect(try VirtualPath.intern(path: "./-") == driver5.inputFiles[0].fileHandle)
   }
 
   @Test func dashE() async throws {
