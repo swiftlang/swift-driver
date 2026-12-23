@@ -403,6 +403,13 @@ extension VirtualPath {
     }
 
     fileprivate func intern(_ key: String) throws -> VirtualPath.Handle {
+      // A bare "-" is standard output, not a file named "-". Spelled with a
+      // directory component ("./-", or ".\-" on Windows) it is that file,
+      // and interns as a relative path below. Input files spelled "-" are
+      // standard input and are handled before interning.
+      if key == "-" {
+        return .standardOutput
+      }
       let keyShard = shardIndex(for: key)
       if let handle = handle(for: key, inShard: keyShard) {
         assert(handle.core >= 0, "Produced invalid index \(handle.core) for path \(key)")
@@ -634,11 +641,14 @@ public struct TextualVirtualPath: Codable, Hashable {
 
   public func encode(to encoder: Encoder) throws {
     var container = encoder.singleValueContainer()
-    switch VirtualPath.lookup(self.path) {
+    let virtualPath = VirtualPath.lookup(self.path)
+    switch virtualPath {
     case .absolute(let path), .buildArtifactWithKnownContents(let path, _):
       try container.encode(path.pathString)
-    case .relative(let path):
-      try container.encode(path.pathString)
+    case .relative:
+      // `description`, not `pathString`, so a file named "-" encodes with a
+      // directory component and does not decode back as standard output.
+      try container.encode(virtualPath.description)
     case .temporary, .temporaryWithKnownContents, .standardInput,
          .standardOutput, .fileList:
       preconditionFailure("Path does not have a round-trippable textual representation")
@@ -655,7 +665,12 @@ extension VirtualPath: CustomStringConvertible {
       // A relative path that is exactly "-" names a file called "-". Render
       // it with a directory component so it is not read as stdin/stdout,
       // which is what a bare "-" means.
-      return path.pathString == "-" ? "./-" : path.pathString
+      guard path.pathString == "-" else { return path.pathString }
+#if os(Windows)
+      return ".\\-"
+#else
+      return "./-"
+#endif
 
     case .absolute(let path), .buildArtifactWithKnownContents(let path, _):
       return path.pathString

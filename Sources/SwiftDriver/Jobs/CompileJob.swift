@@ -52,11 +52,6 @@ extension Driver {
     if isTopLevel {
       if let baseOutput = parsedOptions.getLastArgument(.o)?.asSingle,
          let baseOutputPath = try? VirtualPath.intern(path: baseOutput) {
-        // A bare "-" output means stdout. Spelled "./-" it is a file named
-        // "-", which the relative path below already represents.
-        if baseOutput == "-" {
-          return TypedVirtualPath(file: .standardOutput, type: outputType)
-        }
         return TypedVirtualPath(file: baseOutputPath, type: outputType)
       } else if compilerOutputType?.isTextual == true {
         return TypedVirtualPath(file: .standardOutput, type: outputType)
