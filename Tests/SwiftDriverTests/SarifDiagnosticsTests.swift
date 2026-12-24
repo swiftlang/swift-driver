@@ -19,11 +19,22 @@ import TSCBasic
 import TestUtilities
 import Testing
 
+/// Creates a driver with the given arguments and plans its jobs, excluding
+/// any autolink-extract jobs.
+private func testPlan(_ args: [String]) async throws -> [Job] {
+  var env = ProcessEnv.block
+  // Prevent the driver from trying to find ratchet in the toolchain,
+  // since it's not available in all toolchains yet.
+  env["SWIFT_DRIVER_RATCHET_EXEC"] = "/mock/ratchet"
+  var driver = try TestDriver(args: args, env: env)
+  return try await driver.planBuild().removingAutolinkExtractJobs()
+}
+
 @Suite struct SarifDiagnosticsTests {
   /// The diagnostics log types a job produces, in order.
   func diagnosticsTypes(_ job: Job) -> [FileType] {
     job.outputs.map(\.type).filter {
-      [.diagnostics, .sarifDiagnostics, .emitModuleDiagnostics, .emitModuleSarifDiagnostics].contains($0)
+      [.diagnostics, .sarifDiagnostics, .compileSarifDiagnostics, .emitModuleDiagnostics, .emitModuleSarifDiagnostics].contains($0)
     }
   }
 
@@ -42,23 +53,22 @@ import Testing
   /// The flags requesting each format, and the logs they produce.
   static let formatCases: [(flags: [String], types: [FileType])] = [
     (["-serialize-diagnostics"], [.diagnostics]),
-    (["-serialize-diagnostics-sarif"], [.sarifDiagnostics]),
-    (["-serialize-diagnostics", "-serialize-diagnostics-sarif"], [.diagnostics, .sarifDiagnostics]),
+    (["-serialize-diagnostics-sarif"], [.compileSarifDiagnostics]),
+    (["-serialize-diagnostics", "-serialize-diagnostics-sarif"], [.diagnostics, .compileSarifDiagnostics]),
   ]
 
   /// Each compile job writes a log for each requested format, passing each
   /// with its own path flag.
   @Test func compileJobsWriteEachRequestedFormat() async throws {
     for (flags, types) in Self.formatCases {
-      var driver = try TestDriver(args: ["swiftc", "-typecheck", "foo.swift", "bar.swift"] + flags)
-      let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
+      let plannedJobs = try await testPlan(["swiftc", "-typecheck", "foo.swift", "bar.swift"] + flags)
       let compileJobs = plannedJobs.filter { $0.kind == .compile }
       #expect(compileJobs.count == 2, "\(flags)")
 
       for job in compileJobs {
         #expect(diagnosticsTypes(job) == types, "\(flags)")
         try expectPathFlags(job, ["-serialize-diagnostics-path": .diagnostics,
-                                  "-serialize-diagnostics-sarif-path": .sarifDiagnostics], "\(flags)")
+                                  "-serialize-diagnostics-sarif-path": .compileSarifDiagnostics], "\(flags)")
         // The path flags carry the format, so the on/off flags are not passed.
         #expect(!job.commandLine.contains(.flag("-serialize-diagnostics")), "\(flags)")
         #expect(!job.commandLine.contains(.flag("-serialize-diagnostics-sarif")), "\(flags)")
@@ -68,20 +78,18 @@ import Testing
 
   /// Each log is named after the primary output it accompanies.
   @Test func logsSitBesideObjectFile() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swiftc", "-c", "foo.swift", "bar.swift", "-serialize-diagnostics", "-serialize-diagnostics-sarif",
     ])
-    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
     let compileJobs = plannedJobs.filter { $0.kind == .compile }
     #expect(compileJobs.count == 2)
 
     for job in compileJobs {
       let object = try #require(job.outputs.first { $0.type == .object })
-      for (type, ext) in [(FileType.diagnostics, "dia"), (.sarifDiagnostics, "sarif")] {
+      for (type, ext) in [(FileType.diagnostics, ".dia"), (.compileSarifDiagnostics, ".compile.sarif")] {
         let log = try #require(job.outputs.first { $0.type == type })
         #expect(!log.file.isTemporary)
-        #expect(log.file.basenameWithoutExt == object.file.basenameWithoutExt)
-        #expect(log.file.extension == ext)
+        #expect(log.file.basename == "\(object.file.basenameWithoutExt)\(ext)")
         #expect(job.commandLine.contains(.path(log.file)))
       }
     }
@@ -90,17 +98,16 @@ import Testing
   /// A batch job carries one log per primary in each format, with one path
   /// flag per primary.
   @Test func batchModeJobWritesEachFormatPerPrimary() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swiftc", "-c", "foo.swift", "bar.swift", "-enable-batch-mode", "-driver-batch-count", "1",
       "-serialize-diagnostics", "-serialize-diagnostics-sarif",
     ])
-    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
     let compileJobs = plannedJobs.filter { $0.kind == .compile }
     #expect(compileJobs.count == 1)
 
     for job in compileJobs {
       #expect(job.outputs.filter { $0.type == .diagnostics }.count == 2)
-      #expect(job.outputs.filter { $0.type == .sarifDiagnostics }.count == 2)
+      #expect(job.outputs.filter { $0.type == .compileSarifDiagnostics }.count == 2)
       #expect(job.commandLine.filter { $0 == .flag("-serialize-diagnostics-path") }.count == 2)
       #expect(job.commandLine.filter { $0 == .flag("-serialize-diagnostics-sarif-path") }.count == 2)
     }
@@ -121,11 +128,10 @@ import Testing
   /// When paths go in a supplementary output file map, each primary's entry
   /// names a log in each format.
   @Test func supplementaryOutputFileMapNamesEachFormat() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swiftc", "-c", "foo.swift", "bar.swift", "-driver-filelist-threshold=0",
       "-serialize-diagnostics", "-serialize-diagnostics-sarif",
     ])
-    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
     let compileJobs = plannedJobs.filter { $0.kind == .compile }
     #expect(compileJobs.count == 2)
 
@@ -135,9 +141,9 @@ import Testing
       let primary = try #require(job.primaryInputs.first)
       let entry = try #require(try supplementaryOutputFileMap(job.commandLine).entries[primary.fileHandle])
       let dia = try #require(job.outputs.first { $0.type == .diagnostics })
-      let sarif = try #require(job.outputs.first { $0.type == .sarifDiagnostics })
+      let sarif = try #require(job.outputs.first { $0.type == .compileSarifDiagnostics })
       #expect(entry[.diagnostics] == dia.fileHandle)
-      #expect(entry[.sarifDiagnostics] == sarif.fileHandle)
+      #expect(entry[.compileSarifDiagnostics] == sarif.fileHandle)
     }
   }
 
@@ -153,7 +159,7 @@ import Testing
           """
           {
             "\(foo.nativePathString(escaped: true))": {
-              "sarif-diagnostics": "/out/foo-from-map.sarif",
+              "compile-sarif-diagnostics": "/out/foo-from-map.sarif",
               "diagnostics": "/out/foo-from-map.dia"
             }
           }
@@ -161,13 +167,11 @@ import Testing
         )
       }
       let pathFor: [FileType: String] = [
-        .diagnostics: "/out/foo-from-map.dia", .sarifDiagnostics: "/out/foo-from-map.sarif",
+        .diagnostics: "/out/foo-from-map.dia", .compileSarifDiagnostics: "/out/foo-from-map.sarif",
       ]
 
       for (flags, types) in Self.formatCases {
-        var driver = try TestDriver(
-          args: ["swiftc", "-typecheck", foo.pathString, "-output-file-map", ofmPath.pathString] + flags)
-        let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
+        let plannedJobs = try await testPlan(["swiftc", "-typecheck", foo.pathString, "-output-file-map", ofmPath.pathString] + flags)
         let compileJob = try #require(plannedJobs.first { $0.kind == .compile })
         #expect(diagnosticsTypes(compileJob) == types, "\(flags)")
         for type in types {
@@ -189,18 +193,17 @@ import Testing
           """
           {
             "": {
-              "sarif-diagnostics": "/out/module-from-map.sarif",
+              "compile-sarif-diagnostics": "/out/module-from-map.sarif",
               "diagnostics": "/out/module-from-map.dia"
             }
           }
           """
         )
       }
-      var driver = try TestDriver(args: [
+      let plannedJobs = try await testPlan([
         "swiftc", "-typecheck", "-wmo", "-module-name", "Test", "foo.swift", "bar.swift",
         "-serialize-diagnostics", "-serialize-diagnostics-sarif", "-output-file-map", ofmPath.pathString,
       ])
-      let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
       let compileJobs = plannedJobs.filter { $0.kind == .compile }
       #expect(compileJobs.count == 1)
       let compileJob = try #require(compileJobs.first)
@@ -208,7 +211,7 @@ import Testing
         compileJob.outputs.first { $0.type == .diagnostics }?.file
           == .absolute(try .init(validating: "/out/module-from-map.dia")))
       #expect(
-        compileJob.outputs.first { $0.type == .sarifDiagnostics }?.file
+        compileJob.outputs.first { $0.type == .compileSarifDiagnostics }?.file
           == .absolute(try .init(validating: "/out/module-from-map.sarif")))
     }
   }
@@ -216,29 +219,27 @@ import Testing
   /// In whole-module mode without an output file map, the single compile job
   /// derives a module-level path for each log.
   @Test func wholeModuleDerivesEachLog() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swiftc", "-typecheck", "-wmo", "-module-name", "Test", "foo.swift", "bar.swift",
       "-serialize-diagnostics", "-serialize-diagnostics-sarif",
     ])
-    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
     let compileJobs = plannedJobs.filter { $0.kind == .compile }
     #expect(compileJobs.count == 1)
     let compileJob = try #require(compileJobs.first)
-    #expect(diagnosticsTypes(compileJob) == [.diagnostics, .sarifDiagnostics])
-    for type in [FileType.diagnostics, .sarifDiagnostics] {
+    #expect(diagnosticsTypes(compileJob) == [.diagnostics, .compileSarifDiagnostics])
+    for type in [FileType.diagnostics, .compileSarifDiagnostics] {
       #expect(compileJob.outputs.first { $0.type == type }?.file.basename == "Test.\(type.rawValue)")
     }
     try expectPathFlags(compileJob, ["-serialize-diagnostics-path": .diagnostics,
-                                     "-serialize-diagnostics-sarif-path": .sarifDiagnostics], "wmo")
+                                     "-serialize-diagnostics-sarif-path": .compileSarifDiagnostics], "wmo")
   }
 
   /// The diagnostics flags add no logs to jobs that do not produce them.
   @Test func otherJobsGetNoLogs() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swiftc", "-emit-library", "-emit-module", "-module-name", "Test",
       "foo.swift", "bar.swift", "-serialize-diagnostics", "-serialize-diagnostics-sarif",
     ])
-    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
     #expect(plannedJobs.contains { $0.kind == .link })
 
     for job in plannedJobs where job.kind != .compile && job.kind != .emitModule {
@@ -252,9 +253,7 @@ import Testing
   /// compile jobs do.
   @Test func emitModuleJobWritesEachRequestedFormat() async throws {
     for (flags, types) in Self.formatCases {
-      var driver = try TestDriver(
-        args: ["swiftc", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift"] + flags)
-      let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
+      let plannedJobs = try await testPlan(["swiftc", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift"] + flags)
       let emitModuleJob = try #require(plannedJobs.first { $0.kind == .emitModule }, "\(flags)")
       let expected = types.map { $0 == .diagnostics ? FileType.emitModuleDiagnostics : .emitModuleSarifDiagnostics }
       #expect(diagnosticsTypes(emitModuleJob) == expected, "\(flags)")
@@ -285,11 +284,10 @@ import Testing
           """
         )
       }
-      var driver = try TestDriver(args: [
+      let plannedJobs = try await testPlan([
         "swiftc", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift",
         "-serialize-diagnostics", "-serialize-diagnostics-sarif", "-output-file-map", ofmPath.pathString,
       ])
-      let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
       let emitModuleJob = try #require(plannedJobs.first { $0.kind == .emitModule })
       #expect(
         emitModuleJob.outputs.first { $0.type == .emitModuleDiagnostics }?.file
@@ -317,11 +315,10 @@ import Testing
           """
         )
       }
-      var driver = try TestDriver(args: [
+      let plannedJobs = try await testPlan([
         "swiftc", "-c", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift",
         "-serialize-diagnostics", "-serialize-diagnostics-sarif", "-output-file-map", ofmPath.pathString,
       ])
-      let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
       #expect(plannedJobs.contains { $0.kind == .compile })
       let emitModuleJob = try #require(plannedJobs.first { $0.kind == .emitModule })
       #expect(
@@ -335,13 +332,12 @@ import Testing
 
   /// Each explicit emit-module path names the log of its own format.
   @Test func emitModuleExplicitPathsNameEachLog() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swiftc", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift",
       "-serialize-diagnostics", "-serialize-diagnostics-sarif",
       "-emit-module-serialize-diagnostics-path", "/out/explicit.dia",
       "-emit-module-serialize-diagnostics-sarif-path", "/out/explicit.sarif",
     ])
-    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
     let emitModuleJob = try #require(plannedJobs.first { $0.kind == .emitModule })
     let dia = VirtualPath.absolute(try .init(validating: "/out/explicit.dia"))
     let sarif = VirtualPath.absolute(try .init(validating: "/out/explicit.sarif"))
@@ -354,11 +350,10 @@ import Testing
   /// An explicit emit-module SARIF path requests that log by itself, as the
   /// binary path does.
   @Test func emitModuleExplicitSarifPathAloneWritesSarif() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swiftc", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift",
       "-emit-module-serialize-diagnostics-sarif-path", "/out/explicit.sarif",
     ])
-    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
     let emitModuleJob = try #require(plannedJobs.first { $0.kind == .emitModule })
     #expect(diagnosticsTypes(emitModuleJob) == [.emitModuleSarifDiagnostics])
     #expect(
@@ -368,11 +363,10 @@ import Testing
 
   /// An explicit emit-module binary path requests only that log.
   @Test func emitModuleExplicitBinaryPathAloneWritesNoSarif() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swiftc", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift",
       "-emit-module-serialize-diagnostics-path", "/out/explicit.dia",
     ])
-    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
     let emitModuleJob = try #require(plannedJobs.first { $0.kind == .emitModule })
     #expect(diagnosticsTypes(emitModuleJob) == [.emitModuleDiagnostics])
     #expect(!emitModuleJob.commandLine.contains(.flag("-serialize-diagnostics-sarif-path")))
@@ -381,23 +375,21 @@ import Testing
   /// A PCH job writes a log for each requested format.
   @Test func pchWritesEachRequestedFormat() async throws {
     for (flags, types) in Self.formatCases {
-      var driver = try TestDriver(
-        args: [
-          "swiftc", "-typecheck", "foo.swift",
-          "-import-objc-header", "header.h", "-pch-output-dir", "/tmp/pch",
-          "-emit-module-path", "/tmp/main.swiftmodule",
-        ] + flags)
-      let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
+      let plannedJobs = try await testPlan([
+        "swiftc", "-typecheck", "foo.swift",
+        "-import-objc-header", "header.h", "-pch-output-dir", "/tmp/pch",
+        "-emit-module-path", "/tmp/main.swiftmodule",
+      ] + flags)
       let pchJob = try #require(plannedJobs.first { $0.kind == .generatePCH }, "\(flags)")
       #expect(diagnosticsTypes(pchJob) == types, "\(flags)")
       for type in types {
         let log = try #require(pchJob.outputs.first { $0.type == type })
         #expect(log.file.parentDirectory == .absolute(try .init(validating: "/tmp/pch")), "\(flags)")
         #expect(log.file.basename.hasPrefix("header-"), "\(flags)")
-        #expect(log.file.extension == type.rawValue, "\(flags)")
+        #expect(log.file.basename.hasSuffix(".\(type.rawValue)"), "\(flags)")
       }
       try expectPathFlags(pchJob, ["-serialize-diagnostics-path": .diagnostics,
-                                   "-serialize-diagnostics-sarif-path": .sarifDiagnostics], "\(flags)")
+                                   "-serialize-diagnostics-sarif-path": .compileSarifDiagnostics], "\(flags)")
     }
   }
 
@@ -411,26 +403,25 @@ import Testing
           """
           {
             "\(header.nativePathString(escaped: true))": {
-              "sarif-diagnostics": "/out/header-from-map.sarif",
+              "compile-sarif-diagnostics": "/out/header-from-map.sarif",
               "diagnostics": "/out/header-from-map.dia"
             }
           }
           """
         )
       }
-      var driver = try TestDriver(args: [
+      let plannedJobs = try await testPlan([
         "swiftc", "-typecheck", "foo.swift",
         "-import-objc-header", header.pathString, "-pch-output-dir", "/tmp/pch",
         "-output-file-map", ofmPath.pathString,
         "-serialize-diagnostics", "-serialize-diagnostics-sarif",
       ])
-      let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
       let pchJob = try #require(plannedJobs.first { $0.kind == .generatePCH })
       #expect(
         pchJob.outputs.first { $0.type == .diagnostics }?.file
           == .absolute(try .init(validating: "/out/header-from-map.dia")))
       #expect(
-        pchJob.outputs.first { $0.type == .sarifDiagnostics }?.file
+        pchJob.outputs.first { $0.type == .compileSarifDiagnostics }?.file
           == .absolute(try .init(validating: "/out/header-from-map.sarif")))
     }
   }
@@ -438,17 +429,19 @@ import Testing
   /// Without a module path to derive a name from, a persistent PCH's logs are
   /// temporary files.
   @Test func pchWithoutModulePathUsesTemporaryFiles() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swiftc", "-typecheck", "foo.swift",
       "-import-objc-header", "header.h", "-pch-output-dir", "/tmp/pch",
       "-serialize-diagnostics", "-serialize-diagnostics-sarif",
     ])
-    let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
     let pchJob = try #require(plannedJobs.first { $0.kind == .generatePCH })
-    for type in [FileType.diagnostics, .sarifDiagnostics] {
+    for type in [FileType.diagnostics, .compileSarifDiagnostics] {
       let log = try #require(pchJob.outputs.first { $0.type == type })
       #expect(log.file.isTemporary)
-      #expect(log.file.extension == type.rawValue)
+      // For SARIF, the "extension" is ".compile.sarif", but the temporary file
+      // machinery inserts its unique ID before the last ".". So, we strip off
+      // the unique ID ("-1") before comparing with the type's extension.
+      #expect(log.file.basename.replacingOccurrences(of: "-1", with: "").hasSuffix(".\(type.rawValue)"))
     }
   }
 
@@ -456,7 +449,7 @@ import Testing
   @Test func dependencyScanWritesEachRequestedFormat() throws {
     let flagFor: [FileType: (flag: String, type: FileType)] = [
       .diagnostics: ("-serialize-diagnostics-path", .dependencyScanDiagnostics),
-      .sarifDiagnostics: ("-serialize-diagnostics-sarif-path", .dependencyScanSarifDiagnostics),
+      .compileSarifDiagnostics: ("-serialize-diagnostics-sarif-path", .dependencyScanSarifDiagnostics),
     ]
     for (flags, types) in Self.formatCases {
       var driver = try TestDriver(
@@ -556,13 +549,12 @@ import Testing
   /// The interactive driver passes each explicit path through to the frontend
   /// rather than to the script.
   @Test func interpretJobPassesExplicitPaths() async throws {
-    var driver = try TestDriver(args: [
+    let plannedJobs = try await testPlan([
       "swift",
       "-serialize-diagnostics-path", "/out/interpret.dia",
       "-serialize-diagnostics-sarif-path", "/out/interpret.sarif",
       "foo.swift", "script-arg",
     ])
-    let plannedJobs = try await driver.planBuild()
     let interpretJob = try #require(plannedJobs.first { $0.kind == .interpret })
     let resolver = try ArgsResolver(fileSystem: localFileSystem)
     let commandLine = try interpretJob.commandLine.map { try resolver.resolve($0) }
@@ -643,4 +635,132 @@ import Testing
     }
   }
 
+  // MARK: SARIF merge job inputs
+
+  /// The merge job's inputs, as the paths on its command line after the
+  /// output path.
+  func mergeInputPaths(_ job: Job) throws -> [VirtualPath] {
+    let index = try #require(job.commandLine.firstIndex(of: .flag("--output")))
+    return job.commandLine[(index + 2)...].compactMap { arg -> VirtualPath? in
+      guard case let .path(path) = arg else { return nil }
+      return path
+    }
+  }
+
+  /// The SARIF logs of the given type that jobs of the given kinds produce.
+  func sarifOutputs(_ jobs: [Job], kinds: Set<Job.Kind>, types: Set<FileType>) -> [TypedVirtualPath] {
+    jobs.filter { kinds.contains($0.kind) }.flatMap { $0.outputs.filter { types.contains($0.type) } }
+  }
+
+  /// Without a merged-output request, no merge job is planned, even though
+  /// per-job SARIF logs are written.
+  @Test func noMergeJobWithoutMergedOutputRequest() async throws {
+    let plannedJobs = try await testPlan([
+      "swiftc", "-c", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift",
+      "-serialize-diagnostics-sarif",
+    ])
+    #expect(!plannedJobs.contains { $0.kind == .sarifMerge })
+  }
+
+  /// The merge job takes the SARIF log of every compile job and of the
+  /// emit-module job, and nothing else.
+  @Test func mergeJobTakesCompileAndEmitModuleLogs() async throws {
+    let plannedJobs = try await testPlan([
+      "swiftc", "-c", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift",
+      "-emit-sarif-diagnostics-path", "/out/merged.sarif",
+    ])
+    let mergeJobs = plannedJobs.filter { $0.kind == .sarifMerge }
+    #expect(mergeJobs.count == 1)
+    let mergeJob = try #require(mergeJobs.first)
+
+    let compileLogs = sarifOutputs(plannedJobs, kinds: [.compile], types: [.compileSarifDiagnostics])
+    let emitModuleLogs = sarifOutputs(plannedJobs, kinds: [.emitModule], types: [.emitModuleSarifDiagnostics])
+    #expect(compileLogs.count == 2)
+    #expect(emitModuleLogs.count == 1)
+
+    // The emit-module job is planned before the compile jobs.
+    let expected = (emitModuleLogs + compileLogs).map(\.file)
+    #expect(mergeJob.inputs.map(\.file) == expected)
+    #expect(mergeJob.inputs.allSatisfy { $0.type == .compileSarifDiagnostics || $0.type == .emitModuleSarifDiagnostics })
+    #expect(try mergeInputPaths(mergeJob) == expected)
+
+    let output = VirtualPath.absolute(try .init(validating: "/out/merged.sarif"))
+    #expect(mergeJob.outputs.map(\.file) == [output])
+    #expect(mergeJob.commandLine.contains(subsequence: [.flag("--output"), .path(output)]))
+  }
+
+  /// Without an emit-module job, only the compile logs are merged.
+  @Test func mergeJobTakesOnlyCompileLogsWithoutEmitModule() async throws {
+    let plannedJobs = try await testPlan([
+      "swiftc", "-c", "-module-name", "Test", "foo.swift", "bar.swift",
+      "-emit-sarif-diagnostics-path", "/out/merged.sarif",
+    ])
+    let mergeJob = try #require(plannedJobs.first { $0.kind == .sarifMerge })
+    let compileLogs = sarifOutputs(plannedJobs, kinds: [.compile], types: [.compileSarifDiagnostics])
+    #expect(compileLogs.count == 2)
+    #expect(mergeJob.inputs.map(\.file) == compileLogs.map(\.file))
+  }
+
+  /// In whole-module mode the single compile job's log is merged.
+  @Test func mergeJobTakesWholeModuleLogs() async throws {
+    let plannedJobs = try await testPlan([
+      "swiftc", "-c", "-wmo", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift",
+      "-emit-sarif-diagnostics-path", "/out/merged.sarif",
+    ])
+    let mergeJob = try #require(plannedJobs.first { $0.kind == .sarifMerge })
+    let compileLogs = sarifOutputs(plannedJobs, kinds: [.compile], types: [.compileSarifDiagnostics])
+    let emitModuleLogs = sarifOutputs(plannedJobs, kinds: [.emitModule], types: [.emitModuleSarifDiagnostics])
+    #expect(compileLogs.count == 1)
+    #expect(emitModuleLogs.count == 1)
+    #expect(mergeJob.inputs.map(\.file) == (compileLogs + emitModuleLogs).map(\.file))
+  }
+
+  /// A batch job contributes one log per primary input.
+  @Test func mergeJobTakesEachBatchPrimaryLog() async throws {
+    let plannedJobs = try await testPlan([
+      "swiftc", "-c", "foo.swift", "bar.swift", "-enable-batch-mode", "-driver-batch-count", "1",
+      "-emit-sarif-diagnostics-path", "/out/merged.sarif",
+    ])
+    let mergeJob = try #require(plannedJobs.first { $0.kind == .sarifMerge })
+    let compileLogs = sarifOutputs(plannedJobs, kinds: [.compile], types: [.compileSarifDiagnostics])
+    #expect(plannedJobs.filter { $0.kind == .compile }.count == 1)
+    #expect(compileLogs.count == 2)
+    #expect(mergeJob.inputs.map(\.file) == compileLogs.map(\.file))
+  }
+
+  /// Binary diagnostics, and logs from jobs other than compile and
+  /// emit-module (such as the PCH job), are not merge inputs.
+  @Test func mergeJobExcludesOtherLogs() async throws {
+    let plannedJobs = try await testPlan([
+      "swiftc", "-c", "-emit-module", "-module-name", "Test", "foo.swift",
+      "-import-objc-header", "header.h", "-pch-output-dir", "/tmp/pch",
+      "-emit-module-path", "/tmp/main.swiftmodule",
+      "-serialize-diagnostics", "-serialize-diagnostics-sarif", "-emit-sarif-diagnostics-path", "/out/merged.sarif",
+    ])
+    let mergeJob = try #require(plannedJobs.first { $0.kind == .sarifMerge })
+    let pchJob = try #require(plannedJobs.first { $0.kind == .generatePCH })
+    let pchLogs = pchJob.outputs.filter { $0.type == .compileSarifDiagnostics }.map(\.file)
+    #expect(!pchLogs.isEmpty)
+    for input in mergeJob.inputs {
+      #expect(input.type != .diagnostics)
+      #expect(input.type != .sarifDiagnostics)
+    }
+    let expected = sarifOutputs(
+      plannedJobs, kinds: [.compile, .emitModule, .generatePCH], types: [.compileSarifDiagnostics, .emitModuleSarifDiagnostics]
+    ).map(\.file)
+    #expect(Set(mergeJob.inputs.map(\.file)) == Set(expected))
+    #expect(mergeJob.inputs.count == expected.count)
+  }
+
+  /// The merge job runs after every job that produces one of its inputs.
+  @Test func mergeJobRunsAfterItsInputProducers() async throws {
+    let plannedJobs = try await testPlan([
+      "swiftc", "-c", "-emit-module", "-module-name", "Test", "foo.swift", "bar.swift",
+      "-emit-sarif-diagnostics-path", "/out/merged.sarif",
+    ])
+    let mergeIndex = try #require(plannedJobs.firstIndex { $0.kind == .sarifMerge })
+    for (index, job) in plannedJobs.enumerated() where job.kind == .compile || job.kind == .emitModule {
+      #expect(index < mergeIndex, "\(job.kind)")
+    }
+  }
 }

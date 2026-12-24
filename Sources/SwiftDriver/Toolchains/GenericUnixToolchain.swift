@@ -125,6 +125,8 @@ public final class GenericUnixToolchain: Toolchain {
       return try lookup(executable: "swift-api-digester")
     case .emcc:
       return try lookup(executable: "emcc")
+    case .ratchet:
+      return try lookup(executable: "ratchet")
     }
   }
 

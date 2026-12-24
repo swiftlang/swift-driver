@@ -100,7 +100,7 @@ extension Driver {
       case .backend, .compileModuleFromInterface,
            .generatePCM, .dumpPCM, .repl, .printTargetInfo,
            .versionRequest, .autolinkExtract, .generateDSYM,
-           .help, .link, .verifyDebugInfo, .scanDependencies,
+           .help, .link, .sarifMerge, .verifyDebugInfo, .scanDependencies,
            .emitSupportedFeatures, .moduleWrap,
            .generateAPIBaseline, .generateABIBaseline, .compareAPIBaseline,
            .compareABIBaseline, .printSupportedFeatures:
@@ -950,8 +950,8 @@ extension Driver {
         flag: "-serialize-diagnostics-path")
 
       try addOutputOfType(
-        outputType: .sarifDiagnostics,
-        finalOutputPath: sarifDiagnosticsFilePath,
+        outputType: .compileSarifDiagnostics,
+        finalOutputPath: compileSarifDiagnosticsFilePath,
         input: input,
         flag: "-serialize-diagnostics-sarif-path")
 
