@@ -551,6 +551,49 @@ import Testing
     expectJobInvocationMatches(plannedJobs[0], .flag("-emit-reference-dependencies-path"))
   }
 
+  @Test func incrementalModuleOnlyRebuildAfterHeaderRename() async throws {
+    try await withTemporaryDirectory { dir in
+      let source = dir.appending(component: "Consumer.swift")
+      let header = dir.appending(component: "Consumer-Swift.h")
+      let oldHeader = dir.appending(component: "Old.h")
+      let moduleMap = dir.appending(component: "module.modulemap")
+      let outputMap = dir.appending(component: "outputs.json")
+      OutputFileMapCreator.write(module: "Consumer", inputPaths: [source], derivedData: dir, to: outputMap)
+      try localFileSystem.writeFileContents(source, bytes: "import Dependency\n@objc public class Consumer: Root {}\n")
+      try localFileSystem.writeFileContents(
+        oldHeader, bytes: "__attribute__((objc_root_class)) @interface Root @end\n")
+
+      func buildAndReadImports() async throws -> [Substring] {
+        var driver = try TestDriver(args: [
+          "swiftc", "-module-name", "Consumer", "-incremental", "-enable-incremental-file-hashing",
+          "-emit-module", "-experimental-emit-module-separately",
+          "-no-explicit-module-build", "-module-cache-path", dir.appending(component: "cache").pathString,
+          "-emit-module-path", dir.appending(component: "Consumer.swiftmodule").pathString,
+          "-emit-objc-header-path", header.pathString, "-output-file-map", outputMap.pathString,
+          "-Xfrontend", "-enable-objc-interop", "-Xfrontend", "-disable-objc-attr-requires-foundation-module",
+          "-Xfrontend", "-emit-clang-header-nonmodular-includes",
+          "-I", dir.pathString, source.pathString,
+        ] + (try Driver.sdkArgumentsForTesting() ?? []))
+        let jobs = try await driver.planBuild()
+        try #require(driver.incrementalCompilationState != nil)
+        try await driver.run(jobs: jobs)
+        return try localFileSystem.readFileContents(header).description
+          .split(whereSeparator: \.isNewline).filter { $0.hasPrefix("#import ") }
+      }
+
+      try localFileSystem.writeFileContents(moduleMap, bytes: "module Dependency { header \"Old.h\" }\n")
+      let initial = try await buildAndReadImports()
+      try #require(initial.contains("#import <Old.h>"))
+
+      // The Swift source is unchanged, but its generated header must import the new name.
+      try localFileSystem.move(from: oldHeader, to: dir.appending(component: "Renamed.h"))
+      try localFileSystem.writeFileContents(moduleMap, bytes: "module Dependency { header \"Renamed.h\" }\n")
+      let updated = try await buildAndReadImports()
+      #expect(updated.contains("#import <Renamed.h>"))
+      #expect(!updated.contains("#import <Old.h>"))
+    }
+  }
+
   @Test func responseFileExpansion() throws {
     try withTemporaryDirectory { path in
       let diags = DiagnosticsEngine()
@@ -871,7 +914,7 @@ import Testing
     // from the driver to the frontend.
     let manyArgs = (1...200000).map { "-DTEST_\($0)" }
 
-    // Emit module job (module-only build skips compile jobs)
+    // Compile + separate emit module job
     do {
       let resolver = try ArgsResolver(fileSystem: localFileSystem)
       var driver = try TestDriver(
@@ -879,14 +922,23 @@ import Testing
           + ["-module-name", "foo", "foo.swift", "bar.swift"]
       )
       let jobs = try await driver.planBuild().removingAutolinkExtractJobs()
-      expectEqual(jobs.count, 1)
-      expectEqual(jobs[0].kind, .emitModule)
+      expectEqual(jobs.count, 3)
+      expectEqual(Set(jobs.map { $0.kind }), Set([.emitModule, .compile]))
 
       let emitModuleJob = try jobs.findJob(.emitModule)
       let emitModuleResolvedArgs: [String] =
         try resolver.resolveArgumentList(for: emitModuleJob)
       expectEqual(emitModuleResolvedArgs.count, 3)
       expectEqual(emitModuleResolvedArgs[2].first, "@")
+
+      let compileJobs = jobs.filter { $0.kind == .compile }
+      expectEqual(compileJobs.count, 2)
+      for compileJob in compileJobs {
+        let compileResolvedArgs: [String] =
+          try resolver.resolveArgumentList(for: compileJob)
+        expectEqual(compileResolvedArgs.count, 3)
+        expectEqual(compileResolvedArgs[2].first, "@")
+      }
     }
 
     // Generate PCM (precompiled Clang module) job

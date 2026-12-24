@@ -44,18 +44,12 @@ extension Driver {
     addSupplementalOutput(path: emitModuleSarifDiagnosticsFilePath, flag: "-serialize-diagnostics-sarif-path", type: .emitModuleSarifDiagnostics)
     addSupplementalOutput(path: emitModuleDependenciesFilePath, flag: "-emit-dependencies-path", type: .emitModuleDependencies)
 
-    // Skip files created by other jobs when emitting a module and building at the same time
-    if emitModuleSeparately && compilerOutputType != .swiftModule {
+    // The separate emitter has its own dependencies path above. Leave the
+    // general .d outputs to the compile jobs to avoid collisions (rdar://85253406).
+    if emitModuleSeparately {
       return
     }
-
-    // `emitModuleDependenciesFilePath` (above) already supplies `-emit-dependencies-path`
-    // for this job whenever `-emit-dependencies` is requested. Only fall back to the general
-    // dependencies path when it did not, otherwise the frontend receives the flag twice and
-    // rejects it ("wrong number of '-emit-dependencies-path' arguments"). This matters now
-    // that the emit-module-only build (compilerOutputType == .swiftModule) skips the compile
-    // jobs and runs this block.
-    if emitModuleDependenciesFilePath == nil, let dependenciesFilePath = dependenciesFilePath {
+    if let dependenciesFilePath = dependenciesFilePath {
       var path = dependenciesFilePath
       // FIXME: Hack to workaround the fact that SwiftPM/Xcode don't pass this path right now.
       if parsedOptions.getLastArgument(.emitDependenciesPath) == nil {
