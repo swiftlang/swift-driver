@@ -607,10 +607,10 @@ extension ModuleDependencyGraph {
     /// path (e.g. "B.swiftmodule"). Read the file it resolves to, as the
     /// currency check does, and keep the abstract name as the source's identity.
     func resolved(_ source: DependencySource, of externalDependency: ExternalDependency) -> DependencySource {
-      guard let handle = externalModulePathMap[externalDependency.fileNameString] else {
+      guard let path = resolvedPath(for: externalDependency) else {
         return source
       }
-      return DependencySource(typedFile: TypedVirtualPath(file: handle, type: source.typedFile.type),
+      return DependencySource(typedFile: TypedVirtualPath(file: path.intern(), type: source.typedFile.type),
                               internedFileName: source.internedFileName)
     }
 
