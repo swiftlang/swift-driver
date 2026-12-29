@@ -3664,6 +3664,58 @@ func getStdlibShimsPaths(_ driver: Driver) throws -> (AbsolutePath, AbsolutePath
     }
   }
 
+  /// 32-bit iOS ends with iOS 10, so the driver must not infer a '-clang-target' from a newer SDK for it.
+  @Test(arguments: [
+    (target: "armv7-apple-ios9.0", inferred: nil as String?),
+    (target: "arm64-apple-ios12.0", inferred: "arm64-apple-ios13.0" as String?),
+  ])
+  func clangTargetNotInferredFor32BitiOS(target: String, inferred: String?) async throws {
+    let (stdlibPath, shimsPath, _, _) = try getDriverArtifactsForScanning()
+    let cHeadersPath: AbsolutePath =
+      try testInputsPath.appending(component: "ExplicitModuleBuilds")
+      .appending(component: "CHeaders")
+    let swiftModuleInterfacesPath: AbsolutePath =
+      try testInputsPath.appending(component: "ExplicitModuleBuilds")
+      .appending(component: "Swift")
+    let sdkPath: AbsolutePath =
+      try testInputsPath.appending(component: "SDKChecks")
+      .appending(component: "iPhoneOS13.0.sdk")
+
+    try await withTemporaryDirectory { path in
+      let main = path.appending(component: "testDependencyScanning.swift")
+      try localFileSystem.writeFileContents(
+        main,
+        bytes:
+          """
+          import A;
+          """
+      )
+      var driver = try TestDriver(args: [
+        "swiftc",
+        "-target", target,
+        "-Xfrontend", "-disable-implicit-concurrency-module-import",
+        "-Xfrontend", "-disable-implicit-string-processing-module-import",
+        "-emit-module",
+        "-emit-module-path", "foo.swiftmodule/target.swiftmodule",
+        "-I", cHeadersPath.nativePathString(escaped: false),
+        "-I", swiftModuleInterfacesPath.nativePathString(escaped: false),
+        "-I", stdlibPath.nativePathString(escaped: false),
+        "-I", shimsPath.nativePathString(escaped: false),
+        "-explicit-module-build",
+        "-sdk", sdkPath.nativePathString(escaped: false),
+        main.pathString,
+      ])
+      let plannedJobs = try await driver.planBuild().removingAutolinkExtractJobs()
+      let emitModuleJob = try #require(plannedJobs.findJobs(.emitModule).spm_only)
+      expectCommandLineContains(emitModuleJob.commandLine, .flag("-sdk"))
+      if let inferred {
+        #expect(emitModuleJob.commandLine.contains(subsequence: [.flag("-clang-target"), .flag(inferred)]))
+      } else {
+        #expect(!emitModuleJob.commandLine.contains(.flag("-clang-target")))
+      }
+    }
+  }
+
   @Test func clangTargetOptionsExplicit() async throws {
     let (stdlibPath, shimsPath, _, _) = try getDriverArtifactsForScanning()
     let cHeadersPath: AbsolutePath =
