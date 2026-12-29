@@ -426,6 +426,12 @@ public final class DarwinToolchain: Toolchain {
     }
   }
 
+  /// 32-bit iOS ends with iOS 10, so Clang rejects a 32-bit iOS triple that carries the version of a newer
+  /// SDK. Such a target keeps the triple given by `-target` for its Clang dependencies.
+  private static func is32BitiOS(_ triple: Triple) -> Bool {
+    return triple.isiOS && !triple.isTvOS && triple.arch?.is32Bit == true
+  }
+
   public func addPlatformSpecificCommonFrontendOptions(
     commandLine: inout [Job.ArgTemplate],
     inputs: inout [TypedVirtualPath],
@@ -448,7 +454,7 @@ public final class DarwinToolchain: Toolchain {
       var clangTargetTriple: String? = nil
       if let explicitClangTripleArg = driver.parsedOptions.getLastArgument(.clangTarget)?.asSingle {
         clangTargetTriple = explicitClangTripleArg
-      } else if let sdkInfo = sdkInfo {
+      } else if let sdkInfo = sdkInfo, !Self.is32BitiOS(frontendTargetInfo.target.triple) {
         let currentTriple = frontendTargetInfo.target.triple
         let sdkVersionedOSString = currentTriple.osNameUnversioned + sdkInfo.clangTargetVersion(for: currentTriple).sdkVersionString
         clangTargetTriple = currentTriple.triple.replacingOccurrences(of: currentTriple.osName, with: sdkVersionedOSString)
