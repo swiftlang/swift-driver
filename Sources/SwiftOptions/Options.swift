@@ -661,6 +661,7 @@ extension Option {
   public static let inProcessPluginServerPath: Option = Option("-in-process-plugin-server-path", .separate, attributes: [.frontend, .argumentIsPath], helpText: "Path to dynamic library plugin server")
   public static let includeSpiSymbols: Option = Option("-include-spi-symbols", .flag, attributes: [.helpHidden, .frontend, .noInteractive, .supplementaryOutput], helpText: "Add symbols with SPI information to the symbol graph")
   public static let includeSubmodules: Option = Option("-include-submodules", .flag, attributes: [.noDriver, .synthesizeInterface], helpText: "Also print the declarations synthesized for any Clang submodules")
+  public static let incrementalBuildStats: Option = Option("-incremental-build-stats", .flag, attributes: [.helpHidden, .frontend, .doesNotAffectIncrementalBuild, .cacheInvariant], helpText: "Collect only the statistics that measure incremental build performance in -stats-output-dir")
   public static let incrementalDependencyScanCachePath: Option = Option("-incremental-dependency-scan-cache-path", .separate, attributes: [.helpHidden, .argumentIsPath], metaVar: "<path>", helpText: "Specify the path to serialize/reuse the dependency scan cache")
   public static let incrementalDependencyScan: Option = Option("-incremental-dependency-scan", .flag, attributes: [.helpHidden], helpText: "Re-use/validate prior build dependency scan artifacts")
   public static let incremental: Option = Option("-incremental", .flag, attributes: [.helpHidden, .noInteractive, .doesNotAffectIncrementalBuild], helpText: "Perform an incremental build if possible")
@@ -1743,6 +1744,7 @@ extension Option {
       Option.inProcessPluginServerPath,
       Option.includeSpiSymbols,
       Option.includeSubmodules,
+      Option.incrementalBuildStats,
       Option.incrementalDependencyScanCachePath,
       Option.incrementalDependencyScan,
       Option.incremental,
