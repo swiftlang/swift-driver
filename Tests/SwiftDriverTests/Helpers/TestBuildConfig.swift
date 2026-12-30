@@ -168,6 +168,12 @@ extension Trait where Self == Testing.ConditionTrait {
     return enabled(if: supported, comment ?? "libSwiftScan does not support library level reporting")
   }
 
+  /// Requires that libSwiftScan supports textual module doc/sourceinfo reporting.
+  package static func requireScannerSupportsTextualModuleDocAndSourceInfo(_ comment: Comment? = nil) -> Self {
+    let supported = _scannerOracle?.supportsTextualModuleDocAndSourceInfo ?? false
+    return enabled(if: supported, comment ?? "libSwiftScan does not support textual module doc/sourceinfo reporting")
+  }
+
   /// Requires that libSwiftScan supports per-scan diagnostics.
   package static func requireScannerSupportsPerScanDiagnostics(_ comment: Comment? = nil) -> Self {
     let supported = (try? _scannerOracle?.supportsPerScanDiagnostics()) ?? false

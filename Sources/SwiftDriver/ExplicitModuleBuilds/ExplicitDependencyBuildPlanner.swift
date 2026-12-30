@@ -350,11 +350,25 @@ public typealias ExternalTargetModuleDetailsMap = [ModuleDependencyId: ExternalT
     // Swift Main Module dependencies are passed encoded in a JSON file as described by
     // SwiftModuleArtifactInfo
     guard moduleId == .swift(dependencyGraph.mainModuleName) else { return }
+    let includeDocAndSourceInfo = (cas == nil)
+    if includeDocAndSourceInfo {
+      for dependencyModule in swiftDependencyArtifacts.sorted() {
+        if let docPath = dependencyModule.docPath {
+          inputs.append(TypedVirtualPath(file: docPath.path,
+                                         type: .swiftDocumentation))
+        }
+        if let sourceInfoPath = dependencyModule.sourceInfoPath {
+          inputs.append(TypedVirtualPath(file: sourceInfoPath.path,
+                                         type: .swiftSourceInfoFile))
+        }
+      }
+    }
     let dependencyFileContent =
       try Self.serializeModuleDependencies(for: moduleId,
                                            swiftDependencyArtifacts: swiftDependencyArtifacts,
                                            clangDependencyArtifacts: clangDependencyArtifacts,
-                                           shouldAbstractPath: useAbstractPath)
+                                           shouldAbstractPath: useAbstractPath,
+                                           includeDocAndSourceInfo: includeDocAndSourceInfo)
     if let cas = cas {
       // When using a CAS, write JSON into CAS and pass the ID on command-line.
       let casID = try cas.store(data: dependencyFileContent)
@@ -389,10 +403,11 @@ public typealias ExternalTargetModuleDetailsMap = [ModuleDependencyId: ExternalT
         let swiftModuleDetails = try dependencyGraph.swiftModuleDetails(of: dependencyId)
         isFramework = swiftModuleDetails.isFramework ?? false
         // Accumulate the required information about this dependency
-        // TODO: add .swiftdoc and .swiftsourceinfo for this module.
         swiftDependencyArtifacts.insert(
           SwiftModuleArtifactInfo(name: dependencyId.moduleName,
                                   modulePath: TextualVirtualPath(path: swiftModulePath.fileHandle),
+                                  docPath: swiftModuleDetails.moduleDocPath,
+                                  sourceInfoPath: swiftModuleDetails.moduleSourceInfoPath,
                                   isFramework: isFramework,
                                   moduleCacheKey: swiftModuleDetails.moduleCacheKey,
                                   libraryLevel: dependencyInfo.libraryLevel))
@@ -416,10 +431,11 @@ public typealias ExternalTargetModuleDetailsMap = [ModuleDependencyId: ExternalT
         let swiftModulePath: TypedVirtualPath =
           .init(file: compiledModulePath.path, type: .swiftModule)
         // Accumulate the required information about this dependency
-        // TODO: add .swiftdoc and .swiftsourceinfo for this module.
         swiftDependencyArtifacts.insert(
           SwiftModuleArtifactInfo(name: dependencyId.moduleName,
                                   modulePath: TextualVirtualPath(path: swiftModulePath.fileHandle),
+                                  docPath: prebuiltModuleDetails.moduleDocPath,
+                                  sourceInfoPath: prebuiltModuleDetails.moduleSourceInfoPath,
                                   headerDependencies: prebuiltModuleDetails.headerDependencyPaths,
                                   isFramework: isFramework,
                                   moduleCacheKey: prebuiltModuleDetails.moduleCacheKey,
@@ -595,7 +611,8 @@ public typealias ExternalTargetModuleDetailsMap = [ModuleDependencyId: ExternalT
       try Self.serializeModuleDependencies(for: mainModuleId,
                                            swiftDependencyArtifacts: swiftDependencyArtifacts,
                                            clangDependencyArtifacts: clangDependencyArtifacts,
-                                           shouldAbstractPath: false)
+                                           shouldAbstractPath: false,
+                                           includeDocAndSourceInfo: false)
 
     let dependencyFile =
       try VirtualPath.createUniqueTemporaryFileWithKnownContents(.init(validating: "\(mainModuleId.moduleName)-dependencies.json"),
@@ -623,7 +640,8 @@ public typealias ExternalTargetModuleDetailsMap = [ModuleDependencyId: ExternalT
   private static func serializeModuleDependencies(for moduleId: ModuleDependencyId,
                                                   swiftDependencyArtifacts: Set<SwiftModuleArtifactInfo>,
                                                   clangDependencyArtifacts: Set<ClangModuleArtifactInfo>,
-                                                  shouldAbstractPath: Bool
+                                                  shouldAbstractPath: Bool,
+                                                  includeDocAndSourceInfo: Bool
   ) throws -> Data {
     // Helper function to abstract the path.
     func abstractPath(_ module: String, suffix: String) throws -> TextualVirtualPath {
@@ -635,17 +653,20 @@ public typealias ExternalTargetModuleDetailsMap = [ModuleDependencyId: ExternalT
     // Use abstract names and paths because caching build loads modules directly from CAS.
     let allDependencyArtifacts: [ModuleDependencyArtifactInfo] =
       try swiftDependencyArtifacts.sorted().map { info in
-        if !shouldAbstractPath {
+        if !shouldAbstractPath && includeDocAndSourceInfo {
           return ModuleDependencyArtifactInfo.swift(info)
         }
-        let updatedInfo = try SwiftModuleArtifactInfo(name: info.moduleName,
-                                                      modulePath: abstractPath(info.moduleName, suffix: ".swiftmodule"),
-                                                      docPath: nil,
-                                                      sourceInfoPath: nil,
-                                                      headerDependencies: info.prebuiltHeaderDependencyPaths,
-                                                      isFramework: info.isFramework,
-                                                      moduleCacheKey: info.moduleCacheKey,
-                                                      libraryLevel: info.libraryLevel)
+        let modulePath = shouldAbstractPath
+          ? try abstractPath(info.moduleName, suffix: ".swiftmodule")
+          : info.modulePath
+        let updatedInfo = SwiftModuleArtifactInfo(name: info.moduleName,
+                                                  modulePath: modulePath,
+                                                  docPath: includeDocAndSourceInfo ? info.docPath : nil,
+                                                  sourceInfoPath: includeDocAndSourceInfo ? info.sourceInfoPath : nil,
+                                                  headerDependencies: info.prebuiltHeaderDependencyPaths,
+                                                  isFramework: info.isFramework,
+                                                  moduleCacheKey: info.moduleCacheKey,
+                                                  libraryLevel: info.libraryLevel)
         return ModuleDependencyArtifactInfo.swift(updatedInfo)
       } +
       clangDependencyArtifacts.sorted().map { info in

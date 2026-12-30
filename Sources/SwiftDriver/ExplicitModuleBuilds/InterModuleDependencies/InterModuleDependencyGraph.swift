@@ -128,6 +128,12 @@ public struct SwiftModuleDetails: Codable, Hashable {
   /// The module interface from which this module was built, if any.
   public var moduleInterfacePath: TextualVirtualPath?
 
+  /// The path to the .swiftdoc file, if any.
+  public var moduleDocPath: TextualVirtualPath? = nil
+
+  /// The path to the .swiftsourceinfo file, if any.
+  public var moduleSourceInfoPath: TextualVirtualPath? = nil
+
   /// The paths of potentially ready-to-use compiled modules for the interface.
   public var compiledModuleCandidates: [TextualVirtualPath]?
 

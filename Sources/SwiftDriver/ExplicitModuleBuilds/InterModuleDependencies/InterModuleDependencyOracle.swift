@@ -151,6 +151,14 @@ public class InterModuleDependencyOracle {
     return swiftScan.supportsLibraryLevel
   }
 
+  @_spi(Testing) public var supportsTextualModuleDocAndSourceInfo: Bool {
+    guard let swiftScan = swiftScanLibInstance else {
+      // If no scanner, feature is not supported.
+      return false
+    }
+    return swiftScan.supportsTextualModuleDocAndSourceInfo
+  }
+
   @_spi(Testing) public func supportsSeparateImportOnlyDependencies() throws -> Bool {
     guard let swiftScan = swiftScanLibInstance else {
       fatalError("Attempting to query supported scanner API with no scanner instance.")
