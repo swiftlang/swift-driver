@@ -41,6 +41,12 @@ extension WASIToolchain {
         throw Error.dynamicLibrariesUnsupportedForTarget(targetTriple.triple)
       }
 
+#if os(Windows)
+      // This must be the first argument: `ArgsResolver` keeps only that one out
+      // of the response file, and `clang` needs it to parse the file.
+      commandLine.appendFlag("--rsp-quoting=windows")
+#endif
+
       if !targetTriple.triple.isEmpty {
         commandLine.appendFlag("-target")
         commandLine.appendFlag(targetTriple.triple)
