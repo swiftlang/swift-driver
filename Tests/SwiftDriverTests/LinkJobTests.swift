@@ -740,6 +740,16 @@ import Testing
 
         let linkJob = plannedJobs[3]
         let cmd = linkJob.commandLine
+#if os(Windows)
+        // `clang` must see this before it reads the response file, so it has to
+        // be the one argument that stays on the command line.
+        #expect(cmd.first == .flag("--rsp-quoting=windows"))
+        let resolver = try ArgsResolver(fileSystem: localFileSystem)
+        let resolvedArgs: [String] = try resolver.resolveArgumentList(for: linkJob, useResponseFiles: .forced)
+        #expect(resolvedArgs.count == 3)
+        #expect(resolvedArgs[1] == "--rsp-quoting=windows")
+        #expect(resolvedArgs[2].hasPrefix("@"))
+#endif
         #expect(cmd.contains(subsequence: ["-target", "wasm32-unknown-wasi"]))
         #expect(cmd.contains(subsequence: ["--sysroot", .path(.absolute(try .init(validating: "/sdk/path")))]))
         #expect(cmd.contains(.path(.absolute(path.appending(components: "wasi", "wasm32", "swiftrt.o")))))
