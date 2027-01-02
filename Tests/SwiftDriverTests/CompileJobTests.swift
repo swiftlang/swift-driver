@@ -889,6 +889,15 @@ import Testing
     }
   }
 
+  @Test func compileOnlyDoesNotWrapModule() async throws {
+    var driver = try TestDriver(args: [
+      "swiftc", "-target", "armv7em-none-none-eabi", "-c", "foo.swift", "-o", "foo.o",
+      "-emit-module", "-wmo", "-enable-experimental-feature", "Embedded", "-g",
+    ])
+    let jobs = try await driver.planBuild()
+    expectEqual(Set(jobs.map { $0.kind }), Set([.compile, .emitModule]))
+  }
+
   @Test func moduleWrapJob() async throws {
     // FIXME: These tests will fail when run on macOS, because
     // swift-autolink-extract is not present
