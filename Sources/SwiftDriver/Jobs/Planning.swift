@@ -590,7 +590,7 @@ extension Driver {
                                                  addJob: (Job) -> Void,
                                                  addLinkerInput: (TypedVirtualPath) -> Void)
   throws {
-    guard case .astTypes = debugInfo.level else { return }
+    guard linkerOutputType != nil, case .astTypes = debugInfo.level else { return }
 
     let moduleOutputs = emitModuleJob.outputs.filter { $0.type == .swiftModule }
     assert(moduleOutputs.count == 1,
